@@ -1,0 +1,479 @@
+import { data, save } from "./save";
+import { stats, mods, combos } from "./data";
+import { move, waves } from "./waves";
+import { weapons } from "./weapons";
+import { sound } from "./audio";
+import { Pool, Enemy, Bullet, rnd, clamp, dist, Pt } from "./pool";
+export class Game {
+  enemies = new Pool<Enemy>();
+  bullets = new Pool<Bullet>();
+  foes = new Pool<Pt & { vx: number; vy: number; dead: boolean }>();
+  particles = new Pool<
+    Pt & { vx: number; vy: number; dead: boolean; t: number; color: string }
+  >();
+  blasts: (Pt & { t: number; size: number })[] = [];
+  drops: (Pt & { id: number; t: number })[] = [];
+  lines: (Pt & { x2: number; y2: number; t: number; kind: number })[] = [];
+  lanes: { y: number; t: number }[] = [];
+  id = data.ship;
+  lv = data.lv[this.id];
+  base = stats(this.id, this.lv);
+  x = 185;
+  y = 360;
+  hp = this.base[1];
+  shield = this.base[4];
+  rate = this.base[2];
+  speed = this.base[3];
+  m = mods.map(() => 0);
+  state = "play";
+  offers: number[] = [];
+  fire = 0;
+  rocket = 0;
+  laser = 0;
+  pulse = 0;
+  active = 0;
+  cd = 0;
+  inv = 0;
+  shake = 0;
+  slow = 0;
+  red = 0;
+  stage: number;
+  zone: number;
+  round = 0;
+  time = 0;
+  delay = 0.6;
+  wave = 0;
+  volley = 0;
+  boss?: Enemy;
+  warning = 0;
+  uid = 0;
+  kills = 0;
+  combo = 0;
+  peak = 0;
+  chain = 0;
+  score = 0;
+  gold = 0;
+  core = 0;
+  parts = 0;
+  xp = 0;
+  level = 1;
+  msg = "";
+  toast = 0;
+  win = false;
+  get tier() {
+    return Math.min(5, Math.floor(this.lv / 5));
+  }
+  finale = 0;
+  trial = false;
+  dummy = 0;
+  total = 0;
+  hits = 0;
+  crits = 0;
+  energy = 0;
+  awaken = 0;
+  salvo = 0;
+  fuse = 0;
+  recoil = 0;
+  density = 1;
+  repair = 0;
+  trail: Pt[] = [];
+  wells: (Pt & { t: number })[] = [];
+  impacts: (Pt & { t: number })[] = [];
+  constructor(
+    stage: number,
+    trial?: { id: number; lv: number; dummy: number; mods: number[] },
+  ) {
+    if (trial) {
+      this.trial = true;
+      this.id = trial.id;
+      this.lv = trial.lv;
+      this.dummy = trial.dummy;
+      this.base = stats(this.id, this.lv);
+      this.hp = this.base[1];
+      this.shield = this.base[4];
+      this.rate = this.base[2];
+      this.speed = this.base[3];
+      this.inv = Infinity;
+      this.m = trial.mods.slice();
+      this.delay = 0;
+    }
+    this.stage = stage;
+    this.zone = stage === 5 ? 0 : stage;
+  }
+  get atk() {
+    return (this.awaken > 0 ? 1.45 : 1) * this.base[0] * (1 + this.m[0] * 0.22);
+  }
+  get cap() {
+    return this.base[4] + 32 * this.m[5];
+  }
+  get need() {
+    return 6 + this.level * 3;
+  }
+  get scale() {
+    return 1 + this.zone * 0.43 + this.round * 0.62;
+  }
+  drones() {
+    let n = this.m[7] + (this.m[7] && this.m[2] ? 1 : 0);
+    return Array.from({ length: n }, (_, i) => ({
+      x: this.x - 35 + Math.cos(this.time * 3 + i) * 16,
+      y:
+        this.y +
+        (i % 2 ? -1 : 1) * (53 + Math.floor(i / 2) * 37) +
+        Math.sin(this.time * 4 + i) * 9,
+    }));
+  }
+  note(s: string) {
+    this.msg = s;
+    this.toast = 1.9;
+  }
+  spawn(id: number, x: number, y: number, boss = false) {
+    const elite = id >= 8 && id < 11 && !boss;
+    let hp = boss
+      ? (3700 + this.zone * 3400) * (1 + this.round * 0.58)
+      : [36, 62, 30, 138, 57, 68, 122, 73, 570, 640, 505, 90][id] * this.scale;
+    hp *= 1 + Math.max(0, this.lv - 6) ** 1.42 * (boss ? 0.053 : 0.026);
+    if (this.trial) hp *= this.dummy === 2 ? 4 : 2;
+    return this.enemies.add({
+      uid: ++this.uid,
+      id,
+      x,
+      y,
+      y0: y,
+      t: 0,
+      dead: false,
+      boss,
+      elite,
+      r: boss ? 109 : elite ? 52 : id === 11 ? 37 : id === 3 ? 36 : 26,
+      hp,
+      max: hp,
+      v:
+        [181, 145, 355, 104, 178, 138, 120, 162, 183, 164, 170, 224][id] *
+        (1 + Math.min(0.7, this.round * 0.07)),
+      transition: 0,
+      phase: 1,
+      hit: 0,
+      fire: boss ? 1.9 : 0.18 + rnd(0.46),
+      weak: 0,
+      alpha: 1,
+    });
+  }
+  fan(p: Pt, a: number, n: number, spread: number, v: number) {
+    for (let i = 0; i < n; i++) {
+      let b = a + (i - (n - 1) / 2) * spread,
+        s = v * (1 + Math.min(0.7, this.round * 0.06));
+      this.foes.add({
+        x: p.x,
+        y: p.y,
+        vx: s * Math.cos(b),
+        vy: s * Math.sin(b),
+        dead: false,
+      });
+    }
+  }
+  burst(x: number, y: number, color: string, n: number) {
+    for (
+      let i = 0;
+      i < Math.ceil(n * this.density) && this.particles.items.length < 480;
+      i++
+    ) {
+      let a = rnd(6.283),
+        s = 40 + rnd(n > 5 ? 350 : 150);
+      this.particles.add({
+        x,
+        y,
+        vx: s * Math.cos(a),
+        vy: s * Math.sin(a),
+        t: rnd(0.36) + 0.06,
+        color,
+        dead: false,
+      });
+    }
+  }
+  damage(e: Enemy, d: number, y: number) {
+    if (e.dead || e.x > 1340) return;
+    if (e.boss && (e.transition > 0 || e.x > 1110)) return;
+    if (e.boss) d *= e.weak > 0 && Math.abs(y - e.y) < 39 ? 2.2 : 0.72;
+    let crit = rnd(1) < 0.05 + 0.12 * this.m[11];
+    const before = e.hp;
+    this.hits++;
+    if (crit) this.crits++;
+    e.hp -= d * (crit ? 1.8 + 0.3 * this.m[11] : 1);
+    e.hit = 0.065;
+    this.burst(e.x - e.r * 0.75, y, crit ? "#ffcc63" : "#b5faff", 3);
+    if (e.boss && e.phase < 3 && e.hp <= e.max * (1 - e.phase * 0.34)) {
+      this.total += Math.max(0, before - e.max * (1 - e.phase * 0.34));
+      e.hp = e.max * (1 - e.phase * 0.34);
+      e.phase++;
+      e.transition = 1.65;
+      e.fire = 1.25;
+      e.weak = 0;
+      this.volley = 2;
+      this.shake = 7;
+      this.burst(e.x, e.y, "#ff8244", 55);
+      this.note("装甲重组 · 阶段 0" + e.phase);
+      sound("boom");
+    }
+    this.total += before - Math.max(0, e.hp);
+    if (e.hp > 0) return;
+    if (this.id === 4 && this.awaken <= 0) {
+      this.energy += e.elite ? 40 : 10 + this.tier;
+      if (this.energy >= 100) {
+        this.energy = 0;
+        this.awaken = 5 + 0.45 * this.tier;
+        this.shield += 45 + this.tier * 6;
+        this.repair = 0.65;
+        this.note("吞噬进化 · 龙皇觉醒");
+        sound("wyrm");
+      }
+    }
+    this.blasts.push({ x: e.x, y: e.y, t: 0.44, size: e.r * 1.9 });
+    e.dead = true;
+    this.kills++;
+    this.combo++;
+    this.chain = 3.5;
+    this.peak = Math.max(this.peak, this.combo);
+    this.score += Math.round(
+      (e.boss ? 3000 : e.elite ? 600 : 100) *
+        (1 + Math.min(50, this.combo) * 0.03),
+    );
+    this.burst(e.x, e.y, "#ff9941", e.boss ? 130 : e.elite ? 65 : 23);
+    this.burst(e.x, e.y, "#fff4cc", 11);
+    this.shake = e.boss ? 15 : e.elite ? 6 : 2;
+    sound("boom");
+    this.gold += e.boss ? 350 : e.elite ? 75 : 9;
+    this.xp += e.elite ? 4 : 1;
+    if (e.elite || e.boss) {
+      this.core += e.boss ? 5 : 1;
+      this.parts += e.boss ? 6 : 1;
+    }
+    if (!e.boss)
+      this.drops.push({
+        x: e.x,
+        y: e.y,
+        id: rnd(1) < 0.105 || e.elite ? Math.floor(rnd(12)) : -1,
+        t: 0,
+      });
+  }
+  hurt(n: number) {
+    if (this.inv > 0) return;
+    const old = this.shield;
+    this.shield = Math.max(0, old - n);
+    this.hp = Math.max(0, this.hp - Math.max(0, n - old));
+    this.inv = 1.05;
+    this.shake = 10;
+    this.red = 0.34;
+    this.combo = 0;
+    sound(old && !this.shield ? "break" : "boom");
+    this.burst(this.x, this.y, old ? "#54cfff" : "#ff6933", 22);
+    if (old && !this.shield) {
+      this.repair = 0.8;
+      this.note("护盾破碎");
+      this.burst(this.x, this.y, "#67ebff", 52);
+    }
+  }
+  gain(i: number) {
+    if (this.state === "pick") {
+      this.state = "play";
+      this.offers = [];
+    }
+    sound("loot");
+    if (i < 0) {
+      this.gold += 7;
+      return;
+    }
+    if (i === 10 && this.m[i]) {
+      this.gold += 35;
+      return;
+    }
+    if ([0, 1, 2, 3, 4, 5, 7, 11, 12, 13, 14].includes(i) && this.m[i] >= 3) {
+      this.gold += 35;
+      this.note("强化已满 · 金币 +35");
+      return;
+    }
+    this.m[i]++;
+    if (i === 5) {
+      this.shield = this.cap;
+      this.repair = 0.55;
+    }
+    if (i === 6)
+      this.hp = Math.min(this.base[1], this.hp + this.base[1] * 0.45);
+    if (i === 8) this.slow = 7;
+    if (i === 9) {
+      for (let b of this.foes.items) b.dead = true;
+      for (let e of this.enemies.items) this.damage(e, 290, e.y);
+      this.shake = 12;
+    }
+    const c = combos.find(
+      ([a, b]) => (i === a || i === b) && this.m[a] && this.m[b],
+    );
+    this.note(c ? "联动激活 · " + c[2] : mods[i][0]);
+  }
+  finish(win: boolean) {
+    if (this.trial || this.state === "result") return;
+    this.win = win;
+    this.state = "result";
+    if (win) data.clear = Math.max(data.clear, this.stage + 1);
+    data.gold += this.gold;
+    data.core += this.core;
+    data.parts += this.parts;
+    data.best[this.stage] = Math.max(data.best[this.stage], this.score);
+    save();
+  }
+  tick(dt: number, dx: number, dy: number) {
+    if (this.state !== "play") return;
+    if (this.finale > 0) {
+      this.finale -= dt;
+      this.time += dt;
+      this.shake = this.finale * 8;
+      if (this.finale <= 0) return this.finish(true);
+      if (Math.floor(this.finale * 7) !== Math.floor((this.finale + dt) * 7)) {
+        const x = this.boss!.x + rnd(180) - 90,
+          y = this.boss!.y + rnd(150) - 75;
+        this.blasts.push({ x, y, t: 0.44, size: 65 + rnd(90) });
+        this.burst(x, y, "#ffbf73", 38);
+        sound("boom");
+      }
+      this.blasts = this.blasts.filter((o) => (o.t -= dt) > 0);
+      for (let p of this.particles.items) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if ((p.t -= dt) < 0) p.dead = true;
+      }
+      this.particles.sweep();
+      return;
+    }
+    this.time += dt;
+    this.recoil -= dt;
+    this.awaken -= dt;
+    this.repair -= dt;
+    this.impacts = this.impacts.filter((p) => (p.t -= dt) > 0);
+    this.wells = this.wells.filter((p) => {
+      for (let e of this.enemies.items)
+        if (!e.elite && !e.boss && dist(e, p) < 145) {
+          e.y0 += (p.y - e.y) * dt * 3;
+          e.x += (p.x - e.x) * dt * 2;
+        }
+      return (p.t -= dt) > 0;
+    });
+    if (this.trial && this.boss?.dead) {
+      this.boss = undefined;
+      this.lanes = [];
+    }
+
+    this.inv -= dt;
+    this.red -= dt;
+    this.shake = Math.max(0, this.shake - dt * 29);
+    this.toast -= dt;
+    this.slow -= dt;
+    this.cd = Math.max(0, this.cd - dt);
+    this.active -= dt;
+    if ((this.chain -= dt) < 0) this.combo = 0;
+    this.x = clamp(this.x + dx * this.speed * dt, 45, 1220);
+    this.y = clamp(this.y + dy * this.speed * dt, 65, 665);
+    const slow = this.slow > 0 || (this.id === 3 && this.active > 0),
+      ed = dt * (slow ? 0.42 : 1);
+    if (this.trial) {
+      if ((this.delay -= ed) <= 0) {
+        if (this.dummy === 2 && !this.boss)
+          this.boss = this.spawn(this.zone, 1150, 360, true);
+        if (this.dummy === 1) this.spawn(8 + (this.wave % 3), 1240, 360);
+        if (!this.dummy)
+          for (let j = -1; j <= 1; j++)
+            this.spawn(this.wave % 8, 1210, 360 + j * 145);
+        this.wave++;
+        this.delay = [1.8, 3, 1][this.dummy];
+      }
+    } else if (!this.boss && (this.delay -= ed) <= 0) {
+      if (this.wave < 12 + this.zone * 3) waves(this);
+      else if (!this.warning) {
+        this.warning = 2.25;
+        this.delay = 2.25;
+        sound("boss");
+        this.foes.items.forEach((b) => (b.dead = true));
+      } else {
+        this.boss = this.spawn(this.zone, 1410, 360, true);
+        this.warning = 0;
+      }
+    }
+    move(this, ed);
+    weapons(this, dt);
+    for (let b of this.foes.items) {
+      b.x += b.vx * ed;
+      b.y += b.vy * ed;
+      if (!b.dead && dist(b, this) < 17) {
+        this.hurt(17 + this.zone * 2);
+        b.dead = true;
+      }
+      if (b.x < -25 || b.x > 1350 || b.y < -25 || b.y > 745) b.dead = true;
+    }
+    for (let p of this.particles.items) {
+      p.vx *= 1 - dt * 1.8;
+      p.vy *= 1 - dt * 1.8;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if ((p.t -= dt) < 0) p.dead = true;
+    }
+    for (let p of [this.particles, this.enemies, this.foes, this.bullets])
+      p.sweep();
+    this.blasts = this.blasts.filter((o) => (o.t -= dt) > 0);
+    this.lines = this.lines.filter((l) => (l.t -= dt) > 0);
+    this.drops = this.drops.filter((o) => {
+      if (this.trial) return false;
+      o.t += dt;
+      let d = dist(this, o);
+      if (d < 42) {
+        this.gain(o.id);
+        return false;
+      }
+      if (this.m[10] || d < (o.id < 0 ? 215 : 135)) {
+        o.x += ((this.x - o.x) / d) * 740 * dt;
+        o.y += ((this.y - o.y) / d) * 740 * dt;
+      } else o.x -= dt * 182;
+      return o.x > -40 && o.t < 12;
+    });
+    if (this.trial) {
+      this.drops.length = 0;
+      return;
+    }
+    if (this.hp <= 0) return this.finish(false);
+    if (this.boss?.dead) {
+      if (this.stage !== 5) {
+        this.finale = 1.28;
+        this.foes.items.length =
+          this.lanes.length =
+          this.lines.length =
+          this.bullets.items.length =
+            0;
+        this.active = 0;
+        return;
+      }
+      this.round++;
+      this.zone = this.round % 5;
+      this.wave = this.volley = 0;
+      this.boss = undefined;
+      this.delay = 2;
+      this.lanes = [];
+      this.foes.items.length = 0;
+      this.note("第 " + (this.round + 1) + " 轮");
+      this.shield = this.cap;
+    }
+    if (this.xp >= this.need && !this.warning) {
+      this.xp -= this.need;
+      this.level++;
+      this.state = "pick";
+      let options = this.m
+        .map((v, i) => i)
+        .filter(
+          (i) =>
+            ![8, 9].includes(i) &&
+            this.m[i] < (i === 10 ? 1 : 3) &&
+            (i !== 6 || this.hp < this.base[1]),
+        );
+      while (this.offers.length < 3 && options.length)
+        this.offers.push(...options.splice(Math.floor(rnd(options.length)), 1));
+      for (let i of [6, 8, 9])
+        if (this.offers.length < 3 && !this.offers.includes(i))
+          this.offers.push(i);
+    }
+  }
+}

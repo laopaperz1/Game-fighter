@@ -1,0 +1,77 @@
+const initial = {
+  gold: 1200,
+  core: 12,
+  parts: 5,
+  ship: 0,
+  lv: [1, 0, 0, 0, 0],
+  quality: 2,
+  fps: 60,
+  clear: 0,
+  best: [0, 0, 0, 0, 0, 0],
+  music: 35,
+  fx: 55,
+  shake: true,
+};
+const key = "stellar-raid.v1";
+export function parse(raw: string) {
+  const v = JSON.parse(raw),
+    num = (n: any, max = 1e10) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+  if (v && Array.isArray(v.lv) && v.lv.length === 4 && num(v.ship, 3)) {
+    v.lv.push(0);
+    v.quality = 2;
+    v.fps = 60;
+  }
+  if (
+    !v ||
+    !num(v.quality, 3) ||
+    ![30, 60].includes(v.fps) ||
+    !num(v.ship, 4) ||
+    !Array.isArray(v.lv) ||
+    v.lv.length !== 5 ||
+    !v.lv.every((n: number) => num(n, 30)) ||
+    !v.lv[v.ship] ||
+    !v.lv[0] ||
+    !num(v.clear, 5) ||
+    !Array.isArray(v.best) ||
+    v.best.length !== 6 ||
+    !v.best.every((n: number) => num(n)) ||
+    !["core", "gold", "parts"].every((k) => num(v[k])) ||
+    !num(v.music, 100) ||
+    !num(v.fx, 100) ||
+    typeof v.shake !== "boolean"
+  )
+    throw Error();
+  return Object.fromEntries(
+    Object.keys(initial).map((k) => [k, v[k]]),
+  ) as typeof initial;
+}
+export let data = JSON.parse(JSON.stringify(initial)) as typeof initial;
+export let local = true;
+for (let k of [key, key + ".bak"])
+  try {
+    let v = localStorage.getItem(k);
+    if (v) {
+      data = parse(v);
+      local = true;
+      if (JSON.parse(v).lv.length === 4) {
+        try {
+          if (!localStorage.getItem(key + ".original"))
+            localStorage.setItem(key + ".original", v);
+        } catch {}
+        save();
+      }
+      break;
+    }
+  } catch {
+    local = false;
+  }
+export function save() {
+  try {
+    let s = JSON.stringify(data);
+    localStorage.setItem(key, s);
+    localStorage.setItem(key + ".bak", s);
+    local = true;
+  } catch {
+    local = false;
+  }
+}
