@@ -21,6 +21,8 @@ export const clamp = (v: number, a: number, b: number) =>
   Math.max(a, Math.min(b, v));
 export type Enemy = Pt & {
   dead: boolean;
+  burn: number;
+  stacks: number;
   uid: number;
   id: number;
   hp: number;

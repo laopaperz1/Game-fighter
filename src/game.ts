@@ -16,7 +16,30 @@ export class Game {
   lines: (Pt & { x2: number; y2: number; t: number; kind: number })[] = [];
   lanes: { y: number; t: number }[] = [];
   id = data.ship;
-  lv = data.lv[this.id];
+  lv = this.id >= 5 ? 30 : data.lv[this.id];
+  reborn = false;
+  revived = false;
+  rush = 0;
+  charge = 0;
+  detonate = false;
+  inferno = 0;
+  cold = 0;
+  numbers: (Pt & { t: number; n: number })[] = [];
+  zones: (Pt & { t: number; k: string; r: number })[] = [];
+  reward = "";
+  unlocked: number[] = [];
+  get shielded() {
+    return (
+      this.zone === 7 &&
+      this.boss &&
+      this.boss.t % 6 < 2.5 &&
+      this.boss.weak <= 0
+    );
+  }
+  get waves() {
+    return this.stage >= 9 ? 6 : 12 + this.zone * 3;
+  }
+
   base = stats(this.id, this.lv);
   x = 185;
   y = 360;
@@ -86,7 +109,7 @@ export class Game {
     if (trial) {
       this.trial = true;
       this.id = trial.id;
-      this.lv = trial.lv;
+      this.lv = this.id >= 5 ? 30 : trial.lv;
       this.dummy = trial.dummy;
       this.base = stats(this.id, this.lv);
       this.hp = this.base[1];
@@ -98,7 +121,8 @@ export class Game {
       this.delay = 0;
     }
     this.stage = stage;
-    this.zone = stage === 5 ? 0 : stage;
+    this.zone =
+      stage === 8 ? 0 : stage >= 9 ? (stage === 11 ? 8 : stage - 1) : stage;
   }
   get atk() {
     return (this.awaken > 0 ? 1.45 : 1) * this.base[0] * (1 + this.m[0] * 0.22);
@@ -134,6 +158,8 @@ export class Game {
     hp *= 1 + Math.max(0, this.lv - 6) ** 1.42 * (boss ? 0.053 : 0.026);
     if (this.trial) hp *= this.dummy === 2 ? 4 : 2;
     return this.enemies.add({
+      stacks: 0,
+      burn: 0,
       uid: ++this.uid,
       id,
       x,
@@ -192,12 +218,22 @@ export class Game {
   damage(e: Enemy, d: number, y: number) {
     if (e.dead || e.x > 1340) return;
     if (e.boss && (e.transition > 0 || e.x > 1110)) return;
+    if (e.boss && this.shielded) d *= 0.2;
     if (e.boss) d *= e.weak > 0 && Math.abs(y - e.y) < 39 ? 2.2 : 0.72;
     let crit = rnd(1) < 0.05 + 0.12 * this.m[11];
     const before = e.hp;
     this.hits++;
     if (crit) this.crits++;
     e.hp -= d * (crit ? 1.8 + 0.3 * this.m[11] : 1);
+    if (crit && data.effects && this.numbers.length < 10) {
+      this.numbers.push({
+        x: e.x,
+        y: e.y - e.r,
+        n: Math.round(before - e.hp),
+        t: 0.54,
+      });
+      sound("impact");
+    }
     e.hit = 0.065;
     this.burst(e.x - e.r * 0.75, y, crit ? "#ffcc63" : "#b5faff", 3);
     if (e.boss && e.phase < 3 && e.hp <= e.max * (1 - e.phase * 0.34)) {
@@ -215,6 +251,13 @@ export class Game {
     }
     this.total += before - Math.max(0, e.hp);
     if (e.hp > 0) return;
+    if (e.boss && this.zone === 8 && !this.revived) {
+      this.revived = true;
+      e.hp = e.max * 0.35;
+      e.transition = 1.2;
+      this.note("炎帝复生 · 狂暴");
+      return;
+    }
     if (this.id === 4 && this.awaken <= 0) {
       this.energy += e.elite ? 40 : 10 + this.tier;
       if (this.energy >= 100) {
@@ -260,6 +303,15 @@ export class Game {
     this.shield = Math.max(0, old - n);
     this.hp = Math.max(0, this.hp - Math.max(0, n - old));
     this.inv = 1.05;
+    if (!this.hp && this.id === 5 && !this.reborn) {
+      this.reborn = true;
+      this.hp = this.base[1];
+      this.inv = 3;
+      this.note("浴火重生");
+      this.foes.items.length = 0;
+      this.blasts.push({ x: this.x, y: this.y, t: 0.44, size: 1250 });
+      for (const e of this.enemies.items) this.damage(e, this.atk * 22, e.y);
+    }
     this.shake = 10;
     this.red = 0.34;
     this.combo = 0;
@@ -312,7 +364,29 @@ export class Game {
     if (this.trial || this.state === "result") return;
     this.win = win;
     this.state = "result";
-    if (win) data.clear = Math.max(data.clear, this.stage + 1);
+    if (win && this.stage >= 9) {
+      const i = this.stage - 9,
+        first = !data.wins[i]++;
+      this.gold += (i === 2 ? 4200 : 1500) + (first ? 3000 : 0);
+      this.parts += 8 + i * 6;
+      this.core += 10 + i * 8 + (first ? 20 : 0);
+      if (first) this.reward = "首通 +3000 金币 +20 核心　";
+      for (let j = 0; j < 2; j++)
+        if (i === 2 || j === i) {
+          const count =
+            i === 2 ? 8 + Math.floor(rnd(8)) : 5 + Math.floor(rnd(6));
+          this.reward += ["神凰", "神裁"][j] + "碎片 +" + count + "　";
+          if (data.shards[j] < 100 && data.shards[j] + count >= 100)
+            this.unlocked.push(j + 5);
+          data.shards[j] = Math.min(100, data.shards[j] + count);
+        }
+    }
+    if (win && this.stage >= 5 && this.stage < 8) {
+      this.gold += this.stage * 180;
+      this.core += this.stage;
+    }
+    if (win && this.stage < 8)
+      data.clear = Math.max(data.clear, this.stage + 1);
     data.gold += this.gold;
     data.core += this.core;
     data.parts += this.parts;
@@ -343,6 +417,9 @@ export class Game {
       return;
     }
     this.time += dt;
+    this.numbers = this.numbers.filter((p) => (p.t -= dt) > 0);
+    this.charge -= dt;
+    this.cold -= dt;
     this.recoil -= dt;
     this.awaken -= dt;
     this.repair -= dt;
@@ -368,9 +445,18 @@ export class Game {
     this.cd = Math.max(0, this.cd - dt);
     this.active -= dt;
     if ((this.chain -= dt) < 0) this.combo = 0;
-    this.x = clamp(this.x + dx * this.speed * dt, 45, 1220);
-    this.y = clamp(this.y + dy * this.speed * dt, 65, 665);
-    const slow = this.slow > 0 || (this.id === 3 && this.active > 0),
+    this.x = clamp(
+      this.x + dx * (this.cold > 0 ? 0.48 : 1) * this.speed * dt,
+      45,
+      1220,
+    );
+    this.y = clamp(
+      this.y + dy * (this.cold > 0 ? 0.48 : 1) * this.speed * dt,
+      65,
+      665,
+    );
+    const slow =
+        this.charge > 0 || this.slow > 0 || (this.id === 3 && this.active > 0),
       ed = dt * (slow ? 0.42 : 1);
     if (this.trial) {
       if ((this.delay -= ed) <= 0) {
@@ -384,7 +470,7 @@ export class Game {
         this.delay = [1.8, 3, 1][this.dummy];
       }
     } else if (!this.boss && (this.delay -= ed) <= 0) {
-      if (this.wave < 12 + this.zone * 3) waves(this);
+      if (this.wave < this.waves) waves(this);
       else if (!this.warning) {
         this.warning = 2.25;
         this.delay = 2.25;
@@ -437,7 +523,18 @@ export class Game {
     }
     if (this.hp <= 0) return this.finish(false);
     if (this.boss?.dead) {
-      if (this.stage !== 5) {
+      this.zones = [];
+      if (this.stage === 11 && this.rush < 2) {
+        this.zone = 8 + ++this.rush;
+        this.boss = undefined;
+        this.volley = 0;
+        this.foes.items.length = 0;
+        this.lanes = [];
+        this.shield = this.cap;
+        this.delay = 1;
+        return;
+      }
+      if (this.stage !== 8) {
         this.finale = 1.28;
         this.foes.items.length =
           this.lanes.length =
@@ -448,7 +545,7 @@ export class Game {
         return;
       }
       this.round++;
-      this.zone = this.round % 5;
+      this.zone = this.round % 8;
       this.wave = this.volley = 0;
       this.boss = undefined;
       this.delay = 2;

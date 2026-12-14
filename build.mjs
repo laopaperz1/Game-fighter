@@ -1,3 +1,4 @@
+import { art } from "./art.mjs";
 import { build } from "esbuild";
 import fs from "node:fs";
 const read = (p) => fs.readFileSync(p, "utf8");
@@ -21,6 +22,7 @@ let js = (
     target: "es2020",
   })
 ).outputFiles[0].text;
+Object.assign(assets, art);
 fs.mkdirSync("dist", { recursive: true });
 fs.writeFileSync(
   "dist/index.html",

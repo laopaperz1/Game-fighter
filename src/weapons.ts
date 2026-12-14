@@ -38,7 +38,13 @@ export function skill(g: Game) {
   sound("skill");
   g.cd = ships[g.id].cd;
   g.shake = 8;
-  g.active = [1.7, 3, 3.6, 3, 2.6][g.id] + 0.22 * (skillLv(g.lv) - 1);
+  g.charge = 0.38;
+  g.active = [1.7, 3, 3.6, 3, 2.6, 3, 3][g.id] + 0.22 * (skillLv(g.lv) - 1);
+  if (g.id >= 5) {
+    g.active = 3;
+    g.detonate = g.id === 6;
+    g.note(ships[g.id].skill);
+  }
   if (g.id === 4) {
     g.active = 2.6;
     sound("wyrm");
@@ -51,6 +57,27 @@ export function skill(g: Game) {
 export function weapons(g: Game, dt: number) {
   let { x, y, m, id, atk, active } = g;
   const q = g.tier;
+  if (id === 6 && g.detonate && active <= 0) {
+    g.detonate = false;
+    g.shake = 13;
+    sound("boom");
+    g.blasts.push({ x: 730, y: 360, size: 730, t: 0.44 });
+    for (const e of g.enemies.items) g.damage(e, atk * (e.boss ? 46 : 18), e.y);
+  }
+  if (id === 6 && active > 0)
+    for (const e of g.enemies.items)
+      if (!e.boss && !e.elite) {
+        e.x += (730 - e.x) * dt * 4;
+        e.y0 += (360 - e.y0) * dt * 4;
+      }
+  if (id === 5 && (g.inferno -= dt) <= 0) {
+    g.inferno = 0.24;
+    for (const e of g.enemies.items) {
+      e.burn -= 0.24;
+      if (active > 0 && e.x < (3 - active) * 960) e.burn = 2;
+      if (e.burn > 0) g.damage(e, atk * (active > 0 ? 2.7 : 0.5), e.y);
+    }
+  }
   let sd =
     (1 + 0.13 * (skillLv(g.lv) - 1)) *
     (g.lv >= 8 ? 1.35 : 1) *
@@ -104,7 +131,7 @@ export function weapons(g: Game, dt: number) {
     g.fire += 1 / (g.rate * (1 + 0.25 * m[2]));
     g.salvo++;
     g.recoil = 0.085;
-    sound(["shot", "rail", "blade", "bolt", "void"][id]);
+    sound(["shot", "rail", "blade", "bolt", "void", "rail", "bolt"][id]);
     function shot(Y: number, a = 0, d = atk, type = id, X = x + 30) {
       g.bullets.add({
         x: X,
@@ -114,11 +141,17 @@ export function weapons(g: Game, dt: number) {
         type,
         d,
         dead: false,
-        pierce: m[14] + (type === 1 ? 8 : type === 5 ? 2 : 0),
+        pierce: m[14] + (type >= 8 ? 9 : type === 1 ? 8 : type === 5 ? 2 : 0),
         life: 1.65,
         last: undefined,
         bounce: !!m[12] || (id === 2 && q >= 1),
       });
+    }
+    if (id === 5)
+      for (let j = -2; j <= 2; j++) shot(y + j * 9, j * 0.064, atk * 0.76, 8);
+    if (id === 6) {
+      shot(y, 0, atk * 1.65, 9);
+      for (let j of [-1, 1]) shot(y + 42 * j, 0, atk * 0.48, 6, x - 20);
     }
     if (!id) {
       shot(y - 10);
@@ -241,7 +274,14 @@ export function weapons(g: Game, dt: number) {
         dist(b, e) > e.r + 8
       )
         continue;
-      g.damage(e, b.d, b.y);
+      if (b.type === 8) e.burn = 1.6;
+      if (id === 6 && (b.type === 9 || b.type === 6) && ++e.stacks === 8) {
+        e.stacks = 0;
+        g.blasts.push({ x: e.x, y: e.y, size: 138, t: 0.44 });
+        for (const o of g.enemies.items)
+          if (dist(o, e) < 150) g.damage(o, atk * 4, o.y);
+      }
+      g.damage(e, b.d * (1 + 0.085 * e.stacks), b.y);
       if (g.impacts.length < 48) g.impacts.push({ x: b.x, y: b.y, t: 0.24 });
       if (b.type === 4 && g.wells.length < 15)
         g.wells.push({ x: b.x, y: b.y, t: q >= 1 ? 0.84 : 0.46 });
@@ -249,7 +289,13 @@ export function weapons(g: Game, dt: number) {
         let o = target(g, b, e, 350);
         if (o) arc(g, b, o, b.d);
       }
-      if (m[13] || b.type === 3 || b.type === 4 || (b.type === 1 && q >= 1)) {
+      if (
+        b.type === 8 ||
+        m[13] ||
+        b.type === 3 ||
+        b.type === 4 ||
+        (b.type === 1 && q >= 1)
+      ) {
         for (let o of g.enemies.items)
           if (o !== e && dist(o, b) < 105 + 20 * m[13] + (id === 4 ? 35 : 0))
             g.damage(o, b.d * 0.48, o.y);

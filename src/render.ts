@@ -21,8 +21,21 @@ const stars = Array.from({ length: 185 }, () => [rnd(1280), rnd(720), rnd(1)]);
 const cyan = "#62e9ff",
   gold = "#ffcc62",
   white = "#f1faff";
+const raster: Record<string, HTMLCanvasElement> = {};
+function texture(k: string) {
+  if (!assets[k].startsWith("data:image/svg")) return images[k];
+  if (!raster[k]) {
+    const im = images[k],
+      cache = document.createElement("canvas");
+    cache.width = im.width;
+    cache.height = im.height;
+    cache.getContext("2d")!.drawImage(im, 0, 0);
+    raster[k] = cache;
+  }
+  return raster[k];
+}
 function pic(k: string, x: number, y: number, w: number, h?: number) {
-  const im = images[k];
+  const im = texture(k);
   h = h || (w * im.height) / im.width;
   c.drawImage(im, x - w / 2, y - h / 2, w, h);
 }
@@ -113,7 +126,17 @@ export function render(g: Game) {
   c.save();
   if (g.shake && data.shake)
     c.translate((rnd(1) - 0.5) * g.shake, (rnd(1) - 0.5) * g.shake);
-  pic("bg" + z, 640 + Math.cos(t * 0.08) * 124, 360, 1650, 756);
+  pic("bg" + (z % 5), 640 + Math.cos(t * 0.08) * 124, 360, 1650, 756);
+  if (z >= 5)
+    pic("sky" + (z - 5), 640 + 110 * Math.sin(t * 0.07), 360, 1650, 756);
+  if (data.effects)
+    glow(
+      640 + 480 * Math.cos(t * 0.16),
+      220,
+      410,
+      ["#813554", "#415dbf", "#964459"][z % 3],
+      130,
+    );
   rect(-10, -10, 1300, 740, "#01081862");
   for (let [a, b, v] of stars) {
     let u = 1280 - ((a + t * (30 + v * 211)) % 1280);
@@ -128,6 +151,49 @@ export function render(g: Game) {
       j * 22 + 25,
     );
   c.globalAlpha = 1;
+  for (const { x: X, y: Y, t: u, k, r } of g.zones) {
+    const color =
+      k === "ice" ? "#63edff" : k === "pull" ? "#df72ff" : "#ff5949";
+    c.globalAlpha = u > 0 ? 0.48 : 0.82;
+    if (k === "wall" || k === "rain")
+      rect(X - r, 0, r * 2, 720, color + (u > 0 ? "77" : "dd"));
+    else if (k === "up" || k === "down") {
+      let slope = k === "up" ? 0.48 : -0.48;
+      line(
+        0,
+        Y - X * slope,
+        1280,
+        Y + (1280 - X) * slope,
+        u > 0 ? 4 : r * 2,
+        color,
+      );
+    } else {
+      circ(X, Y, r, color + "44");
+      circ(X, Y, r, color, 3);
+      circ(X, Y, r * (u > 0 ? 1 - u : -u % 1), color, 2);
+    }
+    c.globalAlpha = 1;
+  }
+  if (g.charge > 0) circ(x, y, g.charge * 310, col, 4);
+  if (id >= 5 && g.active > 0) {
+    c.globalAlpha = 0.46;
+    if (id === 5) {
+      const X = (3 - g.active) * 960;
+      pic("jet5_5", X, 360, 520);
+      for (let j = 0; j < 7; j++)
+        line(0, 100 * j + 45, X, 100 * j + 45, 8, "#ff702488");
+    } else {
+      circ(730, 360, 151, "#080419");
+      for (let j = 0; j < 10; j++) {
+        c.beginPath();
+        c.strokeStyle = j % 2 ? white : col;
+        c.lineWidth = 4;
+        c.arc(730, 360, 74 + j * 12, t * 7 + j, t * 7 + j + 3);
+        c.stroke();
+      }
+    }
+    c.globalAlpha = 1;
+  }
   for (let o of g.drops) {
     if (o.id < 0) {
       circ(o.x, o.y, 8, "#ae6513");
@@ -150,9 +216,23 @@ export function render(g: Game) {
     c.globalAlpha = e.alpha;
     if (e.id !== 11 && !e.boss)
       glow(e.x + e.r, e.y, e.r * 0.87, "#fa603a", e.r * 0.23);
-    let key = e.boss ? "b" + z : "s" + (4 + e.id),
+    let key = e.boss
+        ? "b" + z
+        : z >= 5 && e.id === 0
+          ? "scout" + (z - 5)
+          : z === 9 && e.id === 4
+            ? "b9"
+            : "s" + (4 + e.id),
       w = e.r * 2.55;
+    if (e.boss && e.phase > 1) {
+      for (let j = 0; j < e.phase * 2; j++) {
+        let a = t + (j * Math.PI) / e.phase;
+        pic(key, e.x + 128 * Math.cos(a), e.y + 128 * Math.sin(a), 44);
+      }
+    }
     pic(key, e.x, e.y, w);
+    if (e.boss && g.shielded) circ(e.x, e.y, 145, cyan, 6);
+    if (e.burn > 0) glow(e.x, e.y, e.r, "#ff6723");
     if (e.hit > 0) {
       c.globalCompositeOperation = "lighter";
       c.globalAlpha = 0.58;
@@ -164,7 +244,7 @@ export function render(g: Game) {
       circ(e.x, e.y, e.r + 8, "#ff8d48", 2);
       label("!", e.x, e.y - 49, 19, gold, "center");
     }
-    if (e.elite || e.id === 3)
+    if (!e.boss && (e.elite || e.id === 3))
       bar(e.x - e.r, e.y - e.r - 11, e.r * 2, e.hp / e.max, "#ff895e", 4);
     if (e.boss && e.transition > 0) {
       circ(e.x, e.y, 144, "#ff553533");
@@ -319,6 +399,8 @@ export function render(g: Game) {
     glow(p.x, p.y, k * p.size * 1.6, "#ffcc62", k * 6);
   }
   c.globalAlpha = 1;
+  for (const p of g.numbers)
+    label("✦ " + p.n, p.x, p.y - 90 * (0.54 - p.t), 22, gold, "center");
   for (let b of g.foes.items)
     c.drawImage(orb, Math.round(b.x) - 16, Math.round(b.y) - 16);
   circ(x, y, 5, "#092139");
@@ -346,7 +428,7 @@ export function render(g: Game) {
       "   /   " +
       (boss
         ? "BOSS  0" + boss.phase
-        : "WAVE  " + Math.max(1, g.wave) + " / " + (12 + z * 3)),
+        : "WAVE  " + Math.max(1, g.wave) + " / " + g.waves),
     640,
     28,
     18,
@@ -357,7 +439,7 @@ export function render(g: Game) {
     495,
     41,
     290,
-    boss ? boss.hp / boss.max : g.wave / (12 + z * 3),
+    boss ? boss.hp / boss.max : g.wave / g.waves,
     boss ? "#ff665b" : cyan,
   );
   label(String(g.score).padStart(8, "0"), 1157, 38, 27, white, "right");
@@ -365,7 +447,16 @@ export function render(g: Game) {
   if (boss) {
     for (let u of [0.32, 0.66]) rect(495 + 290 * u, 39, 3, 10, white);
   }
-  if (boss) label(bosses[z], 640, 80, 16, "#ffad9e", "center");
+  if (boss)
+    label(
+      bosses[z] +
+        (z === 10 && boss.t > 38 ? " · 狂暴" : g.shielded ? " · 护盾" : ""),
+      640,
+      80,
+      16,
+      "#ffad9e",
+      "center",
+    );
   if (g.hp <= g.base[1] * 0.25) label("装甲危急", 27, 85, 17, "#ff7568");
   if (g.slow > 0)
     label("时间减速  " + g.slow.toFixed(1), 1140, 88, 16, cyan, "right");
@@ -444,7 +535,7 @@ function hull(
   spread = 0,
   hero = false,
 ) {
-  const im = images[model(i, l)],
+  const im = texture(model(i, l)),
     q = tier(l),
     color = colors[i],
     h = (w * im.height) / im.width;
@@ -462,8 +553,17 @@ function hull(
     a.fillRect(-1, -1, 2, 2);
     a.restore();
   };
-  const cx = [-24, -16, -23, -16, -20][i];
+  const cx = [-24, -16, -23, -16, -20, -12, 0][i];
   a.globalCompositeOperation = "lighter";
+  if (i === 6) {
+    a.strokeStyle = color;
+    a.lineWidth = 1;
+    for (let j = 0; j < 3; j++) {
+      a.beginPath();
+      a.arc(0, 0, 43, t * 2 + j * 2.094, t * 2 + j * 2.094 + 1.6);
+      a.stroke();
+    }
+  }
   if (q === 5) {
     a.save();
     a.globalAlpha = 0.19 + 0.06 * Math.sin(3 * t);
@@ -573,7 +673,7 @@ export function showJet(
   );
   a.rotate(main ? -0.235 : -0.12);
   a.scale(1, main ? 0.69 : 0.77);
-  const im = images[model(i, l)];
+  const im = texture(model(i, l));
   let width = Math.min(
     main ? 730 : up ? 329 : 425,
     ((main ? 732 : up ? 264 : 341) * im.width) / im.height,
@@ -734,7 +834,7 @@ function bulletTexture(g: Game, type: number, sub: boolean) {
     (Math.floor(g.time * 16) % 8) +
     8 *
       (+sub +
-        2 * (+(type === 5) + 2 * (g.tier + 6 * (g.id + 5 * data.quality))));
+        2 * (+(type === 5) + 2 * (g.tier + 6 * (g.id + 7 * data.quality))));
   let frame = frames.get(index);
   if (!frame) {
     const old = c,
@@ -761,7 +861,11 @@ function ammo(g: Game, type: number) {
   c.strokeStyle = white;
   c.lineWidth = 1;
   glow(-10, 0, r + 6, col, id === 1 ? 12 : 6);
-  if (id === 0 || type === 5) {
+  if (id >= 5) {
+    line(-53, 0, 18, 0, 7, col);
+    line(-34, 0, 18, 0, 2, white);
+    if (id === 5) for (let j of [-1, 1]) line(-27, 7 * j, 12, 0, 3, gold);
+  } else if (id === 0 || type === 5) {
     c.fill(dart);
     c.stroke(dart);
     line(-32, -2, 0, -2, 1, cyan);

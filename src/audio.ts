@@ -42,8 +42,15 @@ function tone(
   o.start(t);
   o.stop(t + d);
 }
+let lastImpact = -1;
 export function sound(s: string) {
   switch (s) {
+    case "impact":
+      if (ac && ac.currentTime - lastImpact > 0.12) {
+        lastImpact = ac.currentTime;
+        tone(1320, 210, 0.085, 0.085, "triangle");
+      }
+      break;
     case "upgrade":
       if (ac)
         [330, 494, 659, 988].forEach((f, i) =>
@@ -75,6 +82,7 @@ export function sound(s: string) {
       tone(0, 0, 0.98, 0.6, "noise");
       break;
     case "shot":
+      tone(217, 61, 0.09, 0.06);
       tone(960, 190, 0.085, 0.055, "triangle");
       break;
     case "rail":
@@ -89,6 +97,7 @@ export function sound(s: string) {
       tone(0, 0, 0.36, 0.24, "noise");
       break;
     case "boom":
+      tone(64, 22, 0.42, 0.13, "triangle");
       tone(139, 28, 0.31, 0.32);
       tone(0, 0, 0.35, 0.52, "noise");
       break;
@@ -99,6 +108,7 @@ export function sound(s: string) {
       tone(622, 1244, 0.16, 0.18);
       break;
     case "skill":
+      tone(220, 44, 0.8, 0.22);
       tone(96, 870, 0.69, 0.27, "triangle");
       tone(0, 0, 0.6, 0.6, "noise");
       break;

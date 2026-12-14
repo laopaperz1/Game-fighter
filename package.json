@@ -1,6 +1,6 @@
 {
   "name": "stellar-raid",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "",
   "scripts": {
     "test": "tsc --noEmit --target es2022 --moduleResolution bundler --module esnext --strict src/main.ts",

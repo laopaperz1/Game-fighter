@@ -719,3 +719,65 @@ input {
     font-size: 22px;
   }
 }
+.menu {
+  top: 114px;
+  gap: 10px;
+}
+.menu button.legend,
+button.legend,
+.legend {
+  color: #ffe5a2;
+  border: 1px solid #cf9d4a;
+  background: radial-gradient(ellipse at top, #523751, #15172e 63%, #291f27);
+  animation: gilt 2s infinite alternate;
+}
+@keyframes gilt {
+  to {
+    border-color: #ffecaf;
+    box-shadow: inset 0 0 24px #ffb52f38;
+  }
+}
+.roster img {
+  width: 76px;
+  height: 78px;
+}
+.roster button {
+  min-width: 0;
+  font-size: 15px;
+}
+.level h3 {
+  margin: 45px 0 3px;
+}
+.level small {
+  top: 10px;
+}
+.raids button {
+  flex-direction: column;
+  gap: 12px;
+}
+.loot,
+.fusion {
+  color: #ffdb79;
+  animation: reveal 0.65s both;
+}
+.fusion {
+  animation-delay: 0.55s;
+  background: radial-gradient(ellipse, #75422a, transparent);
+}
+.fusion img {
+  vertical-align: middle;
+  animation: reveal 1.3s both;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.12);
+    filter: brightness(5);
+  }
+  70% {
+    transform: scale(1.12);
+  }
+}
+button {
+  touch-action: manipulation;
+}

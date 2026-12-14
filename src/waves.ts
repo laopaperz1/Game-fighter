@@ -7,6 +7,12 @@ const squads = [
   [3, 1, 6, 3, 5],
   [4, 5, 7, 4, 2, 6],
   [7, 6, 4, 3, 2, 5],
+  [11, 3, 2, 5],
+  [4, 6, 7, 2],
+  [6, 3, 5, 7, 1],
+  [11, 2, 3],
+  [4, 7, 5],
+  [6, 2, 7, 3],
 ];
 export function waves(g: Game) {
   const s = g.zone,
@@ -40,6 +46,10 @@ export function waves(g: Game) {
 export function move(g: Game, dt: number) {
   for (let e of g.enemies.items) {
     if (e.dead) continue;
+    if (e.id === 11 && !e.boss && g.zone === 5 && e.v === 85) {
+      e.y0 += dt * 220;
+      if (e.y0 > 710) e.dead = true;
+    }
     e.hit -= dt;
     e.t += dt;
     e.fire -= dt;
@@ -50,7 +60,10 @@ export function move(g: Game, dt: number) {
       e.transition -= dt;
       let phase = e.phase,
         z = g.zone;
-      e.y = 360 + Math.sin(t * (0.65 + z * 0.09)) * (z === 3 ? 220 : 166);
+      e.y =
+        z === 9
+          ? e.y0
+          : 360 + Math.sin(t * (0.65 + z * 0.09)) * (z === 3 ? 220 : 166);
       if (e.fire <= 0 && e.transition <= 0) {
         const a = Math.atan2(g.y - e.y, g.x - e.x),
           v = 170 + phase * 24;
@@ -82,6 +95,54 @@ export function move(g: Game, dt: number) {
           g.fan(e, t, 12, 0.524, 150);
           if (g.volley % 4 === 0) g.spawn(7, 1300, 125 + rnd(460));
         }
+        if (z >= 5) {
+          const n = g.volley,
+            hazard = (k: string, x: number, y: number, r: number) =>
+              g.zones.push({ k, x, y, r, t: 1 });
+          if (z === 5 || z === 8) {
+            g.fan(e, a, 4 + phase, 0.105, 318);
+            if (n % 2 === 0)
+              for (let j = 0; j < (z === 5 ? 3 : 9); j++)
+                hazard(
+                  "rain",
+                  65 + j * (z === 5 ? 300 : 139) + rnd(70),
+                  20,
+                  20,
+                );
+            if (z === 8 && n % 3 === 0) hazard("lava", g.x, g.y, 103);
+          }
+          if (z === 6) {
+            g.fan(e, a, 5, 0.19, 215);
+            hazard("ice", g.x, g.y, 118);
+            hazard("split", 560, e.y, 35);
+          }
+          if (z === 7) {
+            g.fan(e, t, 18, 0.349, 166);
+            if (n % 3 === 0)
+              for (let j = 0; j < 3; j++) {
+                hazard("wall", g.x + (j - 1) * 190, 360, 22);
+                g.lanes.push({ y: 150 + j * 210, t: 1 });
+              }
+          }
+          if (z === 9) {
+            if (n % 3 === 0) {
+              e.y0 = e.y >= 360 ? 130 + rnd(110) : 480 + rnd(110);
+              hazard("pull", 440, g.y, 160);
+              g.spawn(4, 1190, 720 - e.y);
+            }
+            g.fan(e, a, 6, 0.17, 246);
+            if (n % 3 === 1)
+              for (let k of ["up", "down"]) hazard(k, g.x, g.y, 19);
+          }
+          if (z === 10) {
+            g.fan(e, t, 24, Math.PI / 12, 190);
+            g.fan(e, a, 6, 0.13, 292);
+            if (n % 5 === 0) {
+              g.spawn(8 + (n % 3), 1270, 360);
+              for (let x of [g.x - 136, g.x + 136]) hazard("wall", x, 360, 38);
+            }
+          }
+        }
         if (++g.volley % 4 === 0) {
           for (let off of z === 2 || z === 4 ? [-120, 0, 120] : [0])
             g.lanes.push({ y: g.y + off, t: 1.15 });
@@ -89,6 +150,7 @@ export function move(g: Game, dt: number) {
           g.note("反应堆暴露 · 瞄准金色核心");
         }
         e.fire = (z === 3 ? 1.54 : 1.43) - phase * 0.19;
+        if ((z === 8 && g.revived) || (z === 10 && t > 38)) e.fire *= 0.61;
       }
     } else {
       e.x -= e.v * dt * (e.elite && e.x < 990 && t < 10 ? 0.06 : 1);
@@ -139,6 +201,35 @@ export function move(g: Game, dt: number) {
       if (!e.elite && !e.boss) e.dead = true;
     }
   }
+  g.zones = g.zones.filter((p) => {
+    const { x, y, k, r } = p;
+    if ((p.t -= dt) > 0) return true;
+    const dx = g.x - x,
+      dy = g.y - y,
+      d = Math.hypot(dx, dy);
+    if (k === "rain") {
+      g.fan(p, 1.76, 1, 0, 330);
+      if (g.zone === 5) g.spawn(11, x, 90).v = 85;
+      return false;
+    }
+    if (k === "split") {
+      g.fan(p, 0, 14, Math.PI / 7, 214);
+      return false;
+    }
+    if (k === "ice" && d < r) g.cold = 0.45;
+    if (k === "pull") {
+      g.x -= dx * dt * 1.15;
+      g.y -= dy * dt * 1.15;
+    }
+    if (
+      (k === "lava" && d < r) ||
+      (k === "wall" && Math.abs(dx) < r) ||
+      (["up", "down"].includes(k) &&
+        Math.abs(dy - dx * (k === "up" ? 0.48 : -0.48)) < r)
+    )
+      g.hurt(50);
+    return p.t > (["lava", "ice", "pull"].includes(k) ? -2.4 : -0.55);
+  });
   for (let l of g.lanes) {
     let old = l.t;
     l.t -= dt;

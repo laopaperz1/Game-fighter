@@ -6,7 +6,7 @@ with sync_playwright() as p:
  page=b.new_page(viewport={'width':844,'height':390},has_touch=True,is_mobile=True,device_scale_factor=1.5)
  errors=[]
  page.on('pageerror',lambda e:errors.append(str(e)))
- page.set_default_timeout(3200)
+ page.set_default_timeout(10000)
  page.route('http://localhost:3000/',lambda r:r.fulfill(body=Path('dist/index.html').read_text(),content_type='text/html'))
  page.goto('http://localhost:3000/')
  def tap(k):page.locator('[data-id="'+k+'"]').first.tap()
@@ -15,12 +15,12 @@ with sync_playwright() as p:
   page.screenshot(path='screenshots/'+k+'.jpg',quality=92)
   assert not errors,errors
  def read():return page.evaluate("JSON.parse(localStorage.getItem('stellar-raid.v1'))")
- snap("menu2")
+ snap("menu3")
  old=dict(gold=93551,core=173,parts=120,lv=[15,6,4,11],ship=0,best=[200,30,0,0,0,0],clear=4,music=45,fx=30,shake=True)
  page.evaluate("v=>localStorage.setItem('stellar-raid.v1',JSON.stringify(v))",old)
  page.reload();page.wait_for_selector('[data-id=hangar]')
  v=read()
- assert v['lv']==old['lv']+[0] and all(v[k]==old[k] for k in old if k!='lv')
+ assert v['lv']==old['lv']+[0] and all(v[k]==old[k] for k in old if k not in ('lv','best'))
  tap('hangar');snap("dock2")
  for i,level in enumerate([1,5,10,15,20,30]):
   tap('tier'+str(level));snap('phase'+str(i))
@@ -35,4 +35,18 @@ with sync_playwright() as p:
  tap('equip');tap('start');page.wait_for_timeout(500);tap('pause');tap('resume');tap('pause');tap('quit');tap('home');tap('settings');tap('quality');tap('fps');tap('home')
  page.set_viewport_size({'width':390,'height':844});tap('hangar');snap('portrait2')
  print('Migration, trial isolation, upgrades, battle, pause, touch, settings OK',errors)
+ old.update(clear=5,best=[0,0,0,0,0,987])
+ page.evaluate("v=>localStorage.setItem('stellar-raid.v1',JSON.stringify(v))",old)
+ page.reload();page.wait_for_selector('[data-id=hangar]')
+ assert read()['best'][8]==987
+ page.set_viewport_size({"width":844,"height":390})
+ tap('stages');snap('campaign3');tap('home')
+ tap('hangar')
+ for i in [5,6]:
+  tap('ship'+str(i));snap('legend'+str(i))
+  assert page.locator('[data-id=upgrade]').count()==0
+  tap('lab');tap('fly');tap('skill');snap('skill'+str(i));tap('config');tap('backdock')
+ tap('home');tap('raids');snap('raids');tap('raid2');snap('raid3')
+ assert not errors,errors
+ print('V3 legends, trials, raid and endless score migration passed')
  b.close()

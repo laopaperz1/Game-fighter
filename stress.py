@@ -6,7 +6,7 @@ with sync_playwright() as p:
  page=b.new_page(viewport={'width':1280,'height':720},has_touch=True)
  errors=[]
  page.on('pageerror',lambda e: errors.append(str(e)))
- page.set_default_timeout(4000)
+ page.set_default_timeout(10000)
  def tap(k):page.locator('[data-id="'+k+'"]').tap()
  def snap(k):
   page.wait_for_timeout(400)

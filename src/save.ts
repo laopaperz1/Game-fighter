@@ -1,4 +1,7 @@
 const initial = {
+  effects: 2,
+  shards: [0, 0],
+  wins: [0, 0, 0],
   gold: 1200,
   core: 12,
   parts: 5,
@@ -7,7 +10,7 @@ const initial = {
   quality: 2,
   fps: 60,
   clear: 0,
-  best: [0, 0, 0, 0, 0, 0],
+  best: Array<number>(12).fill(0),
   music: 35,
   fx: 55,
   shake: true,
@@ -21,19 +24,33 @@ export function parse(raw: string) {
     v.quality = 2;
     v.fps = 60;
   }
+  if (Array.isArray(v?.best) && v.best.length === 6 && num(v.clear, 5)) {
+    v.best.splice(5, 0, 0, 0, 0);
+    v.best.push(0, 0, 0);
+    v.shards = [0, 0];
+    v.wins = [0, 0, 0];
+    v.effects = 2;
+  }
   if (
     !v ||
+    !num(v.effects, 2) ||
+    !Array.isArray(v.shards) ||
+    v.shards.length !== 2 ||
+    !v.shards.every((x: number) => num(x, 100)) ||
+    !Array.isArray(v.wins) ||
+    v.wins.length !== 3 ||
+    !v.wins.every((x: number) => num(x)) ||
     !num(v.quality, 3) ||
     ![30, 60].includes(v.fps) ||
-    !num(v.ship, 4) ||
+    !num(v.ship, 6) ||
     !Array.isArray(v.lv) ||
     v.lv.length !== 5 ||
     !v.lv.every((n: number) => num(n, 30)) ||
-    !v.lv[v.ship] ||
+    !(v.ship < 5 ? v.lv[v.ship] : v.shards[v.ship - 5] === 100) ||
     !v.lv[0] ||
-    !num(v.clear, 5) ||
+    !num(v.clear, 8) ||
     !Array.isArray(v.best) ||
-    v.best.length !== 6 ||
+    v.best.length !== 12 ||
     !v.best.every((n: number) => num(n)) ||
     !["core", "gold", "parts"].every((k) => num(v[k])) ||
     !num(v.music, 100) ||
@@ -53,7 +70,7 @@ for (let k of [key, key + ".bak"])
     if (v) {
       data = parse(v);
       local = true;
-      if (JSON.parse(v).lv.length === 4) {
+      if (JSON.parse(v).best.length === 6) {
         try {
           if (!localStorage.getItem(key + ".original"))
             localStorage.setItem(key + ".original", v);

@@ -49,6 +49,26 @@ export const ships = [
     base: [48, 145, 3.5, 370, 65],
     cd: 18,
   },
+  {
+    name: "炽天神凰",
+    id: "SERAPH",
+    role: "浴火重生",
+    gun: "烈焰穿透",
+    skill: "神凰降世",
+    desc: "焚烧全场，每局首次阵亡复活",
+    base: [33, 165, 4, 355, 78],
+    cd: 16,
+  },
+  {
+    name: "虚空神裁",
+    id: "ECLIPSE",
+    role: "空间崩解",
+    gun: "虚空光束",
+    skill: "终焉黑洞",
+    desc: "浮游炮追猎，同目标八击引爆空间",
+    base: [55, 130, 4, 385, 63],
+    cd: 17,
+  },
 ];
 export const stages = [
   "星空边境",
@@ -56,7 +76,13 @@ export const stages = [
   "机械要塞",
   "深渊星云",
   "终焉舰队",
+  "熔岩星域",
+  "极寒星海",
+  "失落神域",
   "无尽模式",
+  "永恒炼狱",
+  "虚空深渊",
+  "诸神黄昏",
 ];
 export const brief = [
   "掌握飞行与闪避，突破边境巡逻队",
@@ -64,6 +90,9 @@ export const brief = [
   "突破重甲防线，避开交叉炮火",
   "追踪隐形战机，穿越深渊雷区",
   "迎击联合舰队，击毁旗舰",
+  "绕开陨石与火焰喷射",
+  "避开冰晶分裂和冰冻区",
+  "穿过光阵，等待护盾消退",
   "循环作战，每轮敌军强度提升",
 ];
 export const bosses = [
@@ -72,6 +101,12 @@ export const bosses = [
   "钢铁王座",
   "噬界幽魂",
   "终焉裁决者",
+  "熔岩巨兽",
+  "极寒女皇",
+  "机械神王",
+  "不死炎帝",
+  "虚空支配者",
+  "灭世主宰",
 ];
 export const mods = [
   ["火力强化", "所有攻击伤害 +22%", "ATK"],
@@ -97,13 +132,22 @@ export const combos = [
   [7, 2, "僚机编队"],
 ] as const;
 export function stats(i: number, l: number) {
+  if (i >= 5) l = 30;
   return ships[i].base.map(
     (v, j) =>
       +(v * (1 + [0.095, 0.08, 0.04, 0.023, 0.1][j] * (l - 1))).toFixed(1),
   );
 }
 export const skillLv = (l: number) => 1 + Math.floor((l - 1) / 2);
-export const colors = ["#5ceaff", "#ffab55", "#dba0ff", "#55efff", "#eb79ff"];
+export const colors = [
+  "#5ceaff",
+  "#ffab55",
+  "#dba0ff",
+  "#55efff",
+  "#eb79ff",
+  "#ff7024",
+  "#ae54ff",
+];
 export const ranks = ["普通", "稀有", "史诗", "传说", "神话", "永恒"],
   ultimate = ["星穹圣翼", "灭星泰坦", "幻夜修罗", "天罚雷神", "混沌创世龙"];
 export const routes = [
@@ -154,4 +198,5 @@ export const routes = [
   ],
 ];
 export const tier = (lv: number) => Math.min(5, Math.floor(lv / 5));
-export const model = (i: number, l: number) => "jet" + i + "_" + tier(l);
+export const model = (i: number, l: number) =>
+  "jet" + i + "_" + tier(i >= 5 ? 30 : l);
