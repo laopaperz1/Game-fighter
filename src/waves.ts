@@ -52,7 +52,14 @@ export function move(g: Game, dt: number) {
     }
     e.hit -= dt;
     e.t += dt;
-    e.fire -= dt;
+    e.fire -=
+      dt * (e.elite && e.traits.includes("狂暴") && e.hp < e.max * 0.5 ? 2 : 1);
+    if (e.elite && e.traits.includes("闪现") && (e.flash -= dt) < 0) {
+      e.flash = 3;
+      g.burst(e.x, e.y, "#a282ff", 12);
+      e.y0 = clamp(e.y0 + (e.y0 < 360 ? 160 : -160), 105, 585);
+    }
+
     e.weak -= dt;
     let { t, id } = e;
     if (e.boss) {
@@ -222,7 +229,7 @@ export function move(g: Game, dt: number) {
       g.y -= dy * dt * 1.15;
     }
     if (
-      (k === "lava" && d < r) ||
+      ((k === "blast" || k === "lava") && d < r) ||
       (k === "wall" && Math.abs(dx) < r) ||
       (["up", "down"].includes(k) &&
         Math.abs(dy - dx * (k === "up" ? 0.48 : -0.48)) < r)

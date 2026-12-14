@@ -781,3 +781,116 @@ button.legend,
 button {
   touch-action: manipulation;
 }
+.dock.shrine,
+.gallery {
+  background:
+    linear-gradient(90deg, #070a1dcc, #09062738),
+    var(--space) center/cover;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.shrine:before,
+.gallery:before {
+  content: "";
+  position: absolute;
+  inset: -55%;
+  z-index: -1;
+  background: var(--space) center/cover;
+  opacity: 0.4;
+  animation: orbit35 80s linear infinite;
+}
+@keyframes orbit35 {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.gallery canvas {
+  width: 1280px;
+  height: 720px;
+}
+.gallery .nav {
+  background: #060d20af;
+  border: 1px solid #d9bd773d;
+  padding: 14px 24px;
+}
+.inspect {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  color: #ffe0a4;
+}
+.specs.legend small {
+  font-size: 15px;
+  letter-spacing: 0.6px;
+}
+.specs.legend button {
+  padding: 0 17px;
+}
+.choice {
+  border: 2px solid currentColor;
+  animation: deal35 0.38s both;
+  background: linear-gradient(#0e192e, #142445);
+}
+@keyframes deal35 {
+  from {
+    transform: translateY(24px) scale(0.9);
+    opacity: 0;
+  }
+}
+.rank0 {
+  color: #65caff;
+}
+.rank1 {
+  color: #c08bff;
+  box-shadow: inset 0 0 26px #9230ff54;
+}
+.rank2 {
+  color: #ffd27b;
+  animation:
+    deal35 0.45s,
+    gilt 1s infinite alternate;
+}
+.rank3 {
+  color: #ff697a;
+  animation:
+    deal35 0.55s,
+    pulse35 0.8s infinite alternate;
+}
+@keyframes pulse35 {
+  to {
+    box-shadow:
+      inset 0 0 64px #fa305564,
+      0 0 25px #f0334a44;
+  }
+}
+.choice small {
+  color: inherit;
+}
+.attributes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 8px 0;
+  margin: 9px 0;
+  border-block: 1px solid #e8c67a44;
+  font-size: 16px;
+  color: #d2cbdb;
+}
+.attributes b {
+  display: block;
+  color: #fff;
+  font: 24px Ox;
+  margin-top: 4px;
+}
+.specs.legend .split {
+  margin-top: 12px;
+}
+.specs.legend button {
+  min-height: 57px;
+}
+.specs.legend p {
+  margin: 7px 0;
+}
+.specs.legend h3 {
+  margin-top: 12px;
+}

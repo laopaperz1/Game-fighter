@@ -94,12 +94,14 @@ function top(title: string, en: string) {
 function home() {
   return (
     '<div class="art" style="background-image:' +
-    "var(--orbit)" +
+    (view >= 5
+      ? "var(--bg" + (view === 5 ? 4 : 3) + ")"
+      : "var(--orbit),var(--bg" + view + ")") +
     '"></div><div class="veil"></div><div class="dust"></div><canvas width="1280" height="720" id="display"></canvas><header><div class="brand">' +
     wing +
     "<div>星际先锋<small>VANGUARD</small></div></div>" +
     wallet() +
-    '</header><div class="menu"><h1>星穹突袭</h1><div class="sub">STELLAR RAID　3.0</div>' +
+    '</header><div class="menu"><h1>星穹突袭</h1><div class="sub">STELLAR RAID　3.5</div>' +
     btn("stages", icon("play") + "开始战斗", "primary") +
     btn("hangar", icon("hangar") + "战机机库") +
     btn(
@@ -225,14 +227,23 @@ function raids() {
     "</div>"
   );
 }
+let zoom = 1,
+  entry = 0;
+// 36s single core reference at max level, see balance.ts
+const readout = (i: number) =>
+  "满级单体 DPS " +
+  [3348, 4256, 5648, 2780, 3370, 5383, 9624][i] +
+  "　暴击 " +
+  (i === 6 ? 17 : 5) +
+  "%";
 function hangar() {
   if (view >= 5) {
     const s = ships[view],
       n = data.shards[view - 5];
     return (
       top("传说机库", "LEGEND  /  FINAL") +
-      `<section class="fleet"><div class="dock legend"><canvas width="650" height="303" id="display"></canvas><strong>${s.name}</strong></div><div class="steps">${btn("raids", "碎片来源　/　" + stages[view + 4] + " · 诸神黄昏", "legend", data.clear < 5)}</div>${roster()}</section>
-<div class="panel specs legend"><small>✦ 传说　 /　最终形态</small><h2>${s.name}</h2><h3>战力 ${power(view, 30)}　·　${s.gun}</h3><p>${s.role}　 /　${s.desc}</p><h3>${s.skill}　 ·　 ${s.cd}s</h3><p>${view === 5 ? "神凰横扫，留下烈焰领域" : "引力聚敌后坍缩，对首领造成额外伤害"}</p><div class="hr"></div>专属碎片　${n} / 100　${n === 100 ? "永久解锁" : "通关第五关后挑战副本"}<div class="track" style="margin:20px 0;width:100%"><div style="width:${n}%"></div></div><div class="split">${btn("lab", "免费试飞")}${btn("equip", "装备出战", "primary", n < 100)}</div></div>`
+      `<section class="fleet"><div class="dock legend shrine" style="--space:var(--bg${view === 5 ? 4 : 3})"><canvas width="650" height="303" id="display"></canvas><strong>${view === 5 ? "烈阳神化" : "终焉神化"}</strong>${btn("inspect", "全屏鉴赏", "inspect")}</div><div class="steps">${btn("raids", "碎片来源　/　" + stages[view + 4] + " · 诸神黄昏", "legend", data.clear < 5)}</div>${roster()}</section>
+<div class="panel specs legend"><small>✦ 传说　 /　最终形态　 ·　${readout(view)}</small><h2>${s.name}</h2><h3>战力 ${power(view, 30)}　·　${s.gun}</h3><div class="attributes">${["装甲", "护盾", "射速", "航速"].map((label, j) => `<div>${label}<b>${stats(view, 30)[[1, 4, 2, 3][j]]}</b></div>`).join("")}</div><p>${s.role}　 /　${s.desc}</p><p>${view === 5 ? "四枚神羽独立追猎，火焰穿透并灼烧" : "六炮优先锁定精英与首领，命中叠加伤害"}</p><h3>${s.skill}　 ·　 ${s.cd}s</h3><p>${view === 5 ? "五层连爆 · 烈焰领域 5 秒 · 首次阵亡满盾重生" : "黑洞减速 · 首领增伤 · 每 12 秒抵挡一次致命伤"}</p><div class="hr"></div>专属碎片　${n} / 100　${n === 100 ? "永久解锁" : "通关第五关后挑战副本"}<div class="track" style="margin:20px 0;width:100%"><div style="width:${n}%"></div></div><div class="split">${btn("lab", "试飞") + btn("demo", "技能演示")}${btn("equip", "装备出战", "primary", n < 100)}</div></div>`
     );
   }
   const i = view,
@@ -257,7 +268,7 @@ function hangar() {
   return (
     top("战机机库", "HANGAR　 /　02") +
     `<section class="fleet">
- <div class="dock"><canvas width="650" height="303" id="display"></canvas><strong>${q === 5 ? ultimate[i] : s.name}</strong><small>${s.id}　 /　${s.role}　 LV.${v} ${v !== l ? "预览" : ""}</small></div>
+ <div class="dock"><canvas width="650" height="303" id="display"></canvas><strong>${q === 5 ? ultimate[i] : s.name}</strong><small>${s.id}　 /　${s.role} · ${readout(i)}　 LV.${v} ${v !== l ? "预览" : ""}</small></div>
  <div class="steps">${[1, 5, 10, 15, 20, 25, 30].map((a, j) => btn("tier" + a, "<small>LV." + a + "</small>" + (ranks[j] || "满级"), (v === 30 ? j === 6 : j === q) ? "on" : "")).join("")}</div>
 ${roster()}</section>
  <div class="panel specs"><div class="split"><h3>${s.name}　<em>${l ? "Lv." + l : "未解锁"}</em></h3><b>战力 ${power(i, v)}</b></div>
@@ -329,11 +340,14 @@ function dialog(title: string, body: string, buttons: string) {
 }
 function show(to: string) {
   page = to;
+  if (to === "hangar" || to === "home") entry = performance.now();
   if (to === "home" || to === "stages") preview = 0;
   keys.clear();
   drag = undefined;
   canvas.hidden = !game;
   let html = "";
+  if (to === "inspect")
+    html = `<div class="gallery" style="--space:var(--bg${view === 5 ? 4 : 3})"><canvas id="display" width="1600" height="900"></canvas><div class="nav">${btn("backdock", "返回机库")}<h2>${ships[view].name} · ${zoom}×</h2><div>${btn("less", "缩小")} ${btn("more", "放大")} ${btn("demo", "技能演示", "primary")}</div></div></div>`;
   if (to === "lab") html = lab();
   if (to === "promotion") html = promotion();
   if (to === "raids") html = raids();
@@ -383,6 +397,10 @@ function show(to: string) {
         '</div><div class="row">屏幕震动' +
         btn("effects", "特效 · " + ["低", "中", "高"][data.effects]) +
         btn("shake", data.shake ? "开启" : "关闭") +
+        '</div><div class="row">' +
+        btn("numbers", "暴击数字 " + (data.numbers ? "开" : "关")) +
+        btn("cinematic", "技能演出 " + (data.cinematic ? "开" : "关")) +
+        btn("particles", "粒子 " + (data.particles ? "开" : "关")) +
         '</div><div class="hr"></div><p>' +
         (local ? "本地自动存档" : "存储不可用，请导出备份") +
         "　·　已通关 " +
@@ -428,15 +446,28 @@ function show(to: string) {
     if (to === "pick")
       html = dialog(
         "选择强化",
-        "<p>战斗等级 <em>LV." + g.level + "</em>　 /　仅本局生效</p>",
+        "<p>战斗等级 <em>LV." +
+          g.level +
+          "</em>　 /　仅本局生效　" +
+          btn("refresh", "刷新 · " + g.refresh, "", !g.refresh) +
+          "</p>",
         g.offers
           .map((i, j) => {
-            let pair = combos.find(([a, b]) => a === i || b === i),
+            const rank = g.rarities[j];
+            let pair =
+                combos.find(
+                  ([a, b]) => (a === i && g.m[b]) || (b === i && g.m[a]),
+                ) || combos.find(([a, b]) => a === i || b === i),
               other = pair ? (pair[0] === i ? pair[1] : pair[0]) : -1;
             return btn(
               "pick" + j,
-              "<small>0" +
-                (j + 1) +
+              "<small>" +
+                [
+                  "普通",
+                  "史诗 · 额外火力 4%",
+                  "传说 · 额外火力 9%",
+                  "神话 · 额外火力 16%",
+                ][rank] +
                 '</small><svg viewBox="0 0 24 24" fill="none" stroke="#68eaff" stroke-width="1.6" stroke-linejoin="round"><path d="' +
                 powers[i] +
                 '"/></svg><h3>' +
@@ -450,7 +481,7 @@ function show(to: string) {
                     : "搭配 " + mods[other][0]
                   : "当前持有 × " + g.m[i]) +
                 "</small>",
-              "choice",
+              "choice rank" + rank,
             );
           })
           .join(""),
@@ -472,7 +503,9 @@ function show(to: string) {
             g.peak +
             "　用时 " +
             Math.floor(g.time) +
-            ' 秒</p><div class="hr"></div><div class="row" style="justify-content:center">' +
+            " 秒</p>" +
+            `<p>总伤害 ${Math.round(g.total)}　峰值 DPS ${Math.round(Math.max(g.peakDps, g.total - g.lastTotal))}　暴击 ${g.crits}　完美闪避 ${g.grazes}</p>` +
+            '<div class="hr"></div><div class="row" style="justify-content:center">' +
             icon("gold") +
             g.gold +
             icon("core") +
@@ -546,6 +579,29 @@ function act(k: string) {
     game = undefined;
     view = data.ship;
     return show(k);
+  }
+  if (k === "inspect" || k === "more" || k === "less") {
+    zoom =
+      k === "inspect"
+        ? 1
+        : Math.min(2.5, Math.max(1, zoom + (k === "more" ? 0.5 : -0.5)));
+    return show("inspect");
+  }
+  if (k === "demo") {
+    game = new Game(4, { id: view, lv: 30, dummy: 2, mods: mods.map(() => 0) });
+    game.boss = game.spawn(4, 1040, 360, true);
+    skill(game);
+    return show("play");
+  }
+  if (k === "numbers" || k === "particles" || k === "cinematic") {
+    data[k] = !data[k];
+    save();
+    return show("settings");
+  }
+  if (k === "refresh" && game?.state === "pick" && game.refresh > 0) {
+    game.refresh--;
+    game.roll();
+    return show("pick");
   }
   if (k === "effects") {
     data.effects = (data.effects + 1) % 3;
@@ -720,7 +776,7 @@ function act(k: string) {
       if (won) stage++;
       return show(won ? "stages" : "hangar");
     }
-    if (k.startsWith("pick")) {
+    if (k.startsWith("pick") && game.state === "pick") {
       let m = game.offers[+k.slice(4)];
       if (m !== undefined) {
         game.gain(m);
@@ -804,7 +860,15 @@ function frame(t: number) {
       n.textContent = Math.floor(
         (oldLv ? power(view, oldLv) : 0) * (1 - r) + power(view, l) * r,
       ).toString();
-    showJet(display, view, age < 0.7 && oldLv ? oldLv : l, t / 1000, age);
+    showJet(
+      display,
+      view,
+      age < 0.7 && oldLv ? oldLv : l,
+      t / 1000,
+      age,
+      page === "inspect" ? zoom : 1,
+      (t - entry) / 1000,
+    );
   }
 
   let dt = Math.min(0.1, (t - last) / 1000);

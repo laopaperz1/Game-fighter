@@ -1,4 +1,7 @@
 const initial = {
+  numbers: true,
+  cinematic: true,
+  particles: true,
   effects: 2,
   shards: [0, 0],
   wins: [0, 0, 0],
@@ -30,6 +33,10 @@ export function parse(raw: string) {
     v.shards = [0, 0];
     v.wins = [0, 0, 0];
     v.effects = 2;
+  }
+  for (const key of ["numbers", "cinematic", "particles"]) {
+    if (v && v[key] === undefined) v[key] = true;
+    if (typeof v?.[key] !== "boolean") throw Error();
   }
   if (
     !v ||

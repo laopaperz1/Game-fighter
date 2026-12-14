@@ -79,23 +79,45 @@ data.lv[0] = 30;
 for (let stage of [9, 10]) {
   const raid = new Game(stage);
   while (raid.time < 240 && raid.state !== "result") {
-    if (raid.state === "pick") raid.gain(raid.offers[0]);
+    if (raid.state === "pick")
+      raid.gain(
+        [5, 0, 2, 11, 7, 6].find((i) => raid.offers.includes(i)) ??
+          raid.offers[0],
+      );
     const target = raid.boss || raid.enemies.items[0];
     if (target) skill(raid);
-    const danger = raid.zones.find(
-      (p) => p.k === "lava" && Math.abs(p.y - raid.y) < 140,
-    );
-    raid.tick(
-      1 / 120,
-      0,
-      danger
-        ? danger.y > 350
-          ? -1
-          : 1
-        : target
-          ? Math.sign(target.y - raid.y)
-          : 0,
-    );
+    // Look ahead for slow rain and telegraphed lanes before aligning with a target.
+    let best = Infinity,
+      move = 0,
+      strafe = 0;
+    for (const dx of [0, -0.5, 0.5])
+      for (const dy of [0, -0.5, 0.5, 1, -1]) {
+        let cost = 0;
+        for (const t of [0.04, 0.1, 0.18]) {
+          const x = raid.x + dx * t * raid.speed,
+            y = raid.y + dy * t * raid.speed;
+          cost += Math.abs((target?.y ?? 360) - y) + 0.6 * Math.abs(230 - x);
+          if (x < 60 || x > 440 || y < 70 || y > 650) cost += 800;
+          if (raid.inv < t) {
+            for (const b of raid.foes.items)
+              if (
+                (b.x + b.vx * t - x) ** 2 + (b.y + b.vy * t - y) ** 2 <
+                34 ** 2
+              )
+                cost += 800;
+            for (const p of raid.zones)
+              if (p.t < 0.4 && Math.abs(y - p.y) < p.r + 28) cost += 500;
+            for (const p of raid.lanes)
+              if (p.t < 0.35 && Math.abs(y - p.y) < 54) cost += 650;
+          }
+        }
+        if (cost < best) {
+          best = cost;
+          move = dy;
+          strafe = dx;
+        }
+      }
+    raid.tick(1 / 120, strafe, move);
   }
   check(raid.win);
   console.log("Falcon", stage, raid.win, raid.time, raid.reward);
@@ -114,3 +136,50 @@ phoenix.inv = 0;
 phoenix.hurt(10000);
 check(!phoenix.hp);
 console.log("Legend unlock, save and one-time revival passed");
+check(phoenix.reborn);
+data.ship = 6;
+const voidShip = new Game(1);
+voidShip.hurt(10000);
+check(voidShip.hp === voidShip.base[1] && voidShip.barrier === 12);
+voidShip.inv = 0;
+voidShip.hurt(10000);
+check(voidShip.hp === 0);
+data.ship = 0;
+const practice = new Game(0);
+practice.gain(5);
+practice.gain(6);
+practice.shield = 0;
+practice.tick(1 / 120, 0, 0);
+check(practice.shield === 24);
+for (let i = 0; i < 6; i++)
+  practice.fan({ x: practice.x - 5, y: practice.y + 25 }, Math.PI, 1, 0, 180);
+practice.tick(1 / 120, 0, 0);
+check(practice.grazes === 6 && practice.focus > 0);
+practice.tick(1 / 120, 0, 0);
+check(practice.grazes === 6);
+practice.state = "pick";
+practice.roll();
+practice.rarities[0] = 3;
+practice.gain(practice.offers[0]);
+check(practice.bonus === 0.16);
+const legacy = JSON.stringify({
+  ...data,
+  ship: 0,
+  lv: [30, 0, 0, 0, 1],
+  clear: 5,
+  best: [22, 1, 2, 3, 4, 987],
+  effects: undefined,
+  numbers: undefined,
+  cinematic: undefined,
+  particles: undefined,
+  shards: undefined,
+  wins: undefined,
+});
+check(parse(legacy).best[8] === 987);
+check(
+  parse(JSON.stringify({ ...data, shards: [88, 77], wins: [6, 7, 8] }))
+    .shards[1] === 77,
+);
+console.log(
+  "Barrier cooldown, shield fusion, grazing, mythic and legacy saves passed",
+);

@@ -32,7 +32,7 @@ with sync_playwright() as p:
  assert v==read()
  tap('upgrade');snap('up2');tap('backdock');tap('bulk');page.wait_for_timeout(600);snap('break2');tap('backdock')
  assert read()['lv'][4]==5
- tap('equip');tap('start');page.wait_for_timeout(500);tap('pause');tap('resume');tap('pause');tap('quit');tap('home');tap('settings');tap('quality');tap('fps');tap('home')
+ tap('equip');tap('start');page.wait_for_timeout(500);tap('pause');tap('resume');tap('pause');tap('quit');tap('home');tap('settings');tap("quality");tap("fps");tap("numbers");tap("particles");tap("cinematic");assert not read()["cinematic"];tap("numbers");tap("particles");tap("cinematic");tap('home')
  page.set_viewport_size({'width':390,'height':844});tap('hangar');snap('portrait2')
  print('Migration, trial isolation, upgrades, battle, pause, touch, settings OK',errors)
  old.update(clear=5,best=[0,0,0,0,0,987])
@@ -43,9 +43,10 @@ with sync_playwright() as p:
  tap('stages');snap('campaign3');tap('home')
  tap('hangar')
  for i in [5,6]:
-  tap('ship'+str(i));snap('legend'+str(i))
+  tap("ship"+str(i));page.wait_for_timeout(550);snap("hangar35-"+str(i));tap("inspect");tap("more");snap("zoom35-"+str(i));tap("backdock")
   assert page.locator('[data-id=upgrade]').count()==0
-  tap('lab');tap('fly');tap('skill');snap('skill'+str(i));tap('config');tap('backdock')
+  assert page.evaluate("document.querySelector('.specs').getBoundingClientRect().bottom >= document.querySelector('[data-id=demo]').getBoundingClientRect().bottom")
+  tap("demo");page.wait_for_timeout(480);snap("demo35-"+str(i));tap('config');tap('backdock')
  tap('home');tap('raids');snap('raids');tap('raid2');snap('raid3')
  assert not errors,errors
  print('V3 legends, trials, raid and endless score migration passed')
