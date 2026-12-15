@@ -1,10 +1,11 @@
 {
   "name": "stellar-raid",
-  "version": "3.5.0",
+  "version": "4.0.0",
   "description": "",
   "scripts": {
-    "test": "tsc --noEmit --target es2022 --moduleResolution bundler --module esnext --strict src/main.ts",
+    "test": "tsc --noEmit --target es2022 --moduleResolution bundler --module esnext --strict src/main.ts simulation.ts balance.ts voyage-test.ts",
     "build": "node build.mjs",
+    "voyage": "esbuild voyage-test.ts --bundle --platform=node --outfile=node_modules/.cache/exp.cjs && node node_modules/.cache/exp.cjs",
     "balance": "esbuild balance.ts --bundle --platform=node --outfile=node_modules/.cache/balance.cjs && node node_modules/.cache/balance.cjs",
     "simulate": "esbuild simulation.ts --bundle --platform=node --outfile=node_modules/.cache/sim.cjs && node node_modules/.cache/sim.cjs"
   },

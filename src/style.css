@@ -894,3 +894,178 @@ button {
 .specs.legend h3 {
   margin-top: 12px;
 }
+.menu {
+  top: 100px;
+  gap: 7px;
+}
+.menu button {
+  height: 55px;
+}
+.menu button.exp,
+.dragon,
+.dock.dragon {
+  background: linear-gradient(105deg, #073450, #234a63, #2d233a);
+  border: 2px solid #ffe5a0;
+  color: #ffe8a1;
+  animation: gilt 1.6s infinite alternate;
+}
+.menu .guide4,
+.menu .codex {
+  font-size: 18px;
+  letter-spacing: 1px;
+  height: 42px;
+}
+.roster img {
+  width: 68px;
+}
+.roster button {
+  font-size: 14px;
+}
+.book,
+.chart {
+  position: absolute;
+  inset: 105px 50px 106px;
+  overflow: auto;
+  background-size: cover;
+  border: 1px solid #77dffb60;
+  border-radius: 18px;
+}
+.book {
+  padding: 26px 42px;
+  bottom: 40px;
+  background: #051027ec;
+  line-height: 1.75;
+  touch-action: pan-y;
+}
+.book h3 {
+  color: #ffe69e;
+  margin: 24px 0 12px;
+}
+.catalog {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.catalog > div {
+  padding: 12px 20px;
+  border: 1px solid #7acaf456;
+  background: #132440;
+}
+.catalog small {
+  display: block;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.chartHead {
+  position: sticky;
+  left: 0;
+  background: #031329dc;
+  color: #adebff;
+  padding: 14px 30px;
+  letter-spacing: 1px;
+}
+.route {
+  display: flex;
+  width: 1480px;
+  height: 420px;
+  position: relative;
+}
+.route:before {
+  content: "";
+  position: absolute;
+  inset: 0 120px;
+  background:
+    linear-gradient(38deg, transparent 49.5%, #71deff95 50%, transparent 50.6%),
+    linear-gradient(-38deg, transparent 49.5%, #71deff95 50%, transparent 50.6%);
+  background-size: 247px 210px;
+  filter: drop-shadow(0 0 5px cyan);
+}
+.route section {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-around;
+  flex: 1;
+}
+.node {
+  height: 156px;
+  width: 163px;
+  border-radius: 50%;
+  flex-direction: column;
+  background: radial-gradient(#063552, #060d23 78%);
+  font-size: 18px;
+}
+.node img {
+  height: 96px;
+  width: 126px;
+  object-fit: contain;
+  animation: float4 3s ease-in-out infinite alternate;
+}
+@keyframes float4 {
+  to {
+    transform: translateY(-6px) rotate(5deg);
+  }
+}
+.live .node {
+  color: #ffe5a0;
+  border: 2px solid;
+  box-shadow: 0 0 28px #58deff99;
+}
+.past {
+  opacity: 0.35;
+}
+.chart + .nav > div {
+  width: 720px;
+  text-align: center;
+}
+.epoch {
+  position: absolute;
+  bottom: 144px;
+  right: 26px;
+  border: 2px solid #ffdd74;
+  color: #ffe690;
+  background: #052747dd;
+  height: 63px;
+}
+.matrix,
+.inventory {
+  max-height: 285px;
+  overflow: auto;
+  touch-action: pan-y;
+}
+.dialog:has(.choice:nth-child(4)) {
+  max-width: 1250px;
+}
+.actions:has(.choice:nth-child(4)) .choice {
+  width: 266px;
+}
+.choice {
+  height: 330px;
+}
+.menu button:disabled {
+  font-size: 18px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.chart {
+  animation: pan4 28s infinite alternate ease-in-out;
+  background-size: 125% auto;
+}
+@keyframes pan4 {
+  to {
+    background-position: 90% 60%;
+  }
+}
+.welcome {
+  position: fixed;
+  right: 56px;
+  bottom: 114px;
+  padding: 10px 17px;
+  background: #061328ce;
+  border-left: 3px solid #e8c375;
+  color: #cdeaff;
+  font-size: 17px;
+  letter-spacing: 1px;
+  pointer-events: none;
+}

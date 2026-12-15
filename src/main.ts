@@ -5,6 +5,21 @@ import { render, load, images, canvas } from "./render";
 import { data, local, parse, save } from "./save";
 import { ships, stages, brief, stats, skillLv, mods, combos } from "./data";
 import { music, sound, wake } from "./audio";
+import { epoch } from "./epoch";
+import { paths, myth, bosses } from "./data";
+import {
+  voyage,
+  collect,
+  visit,
+  relics,
+  events,
+  nodes,
+  grades,
+  symbols,
+  sectors,
+  pick,
+  choices,
+} from "./voyage";
 import { skill } from "./weapons";
 import { wing, icon, powers } from "./icons";
 const root = document.querySelector("main")!,
@@ -91,6 +106,54 @@ function top(title: string, en: string) {
     "</div>"
   );
 }
+function atlas(page: string) {
+  if (page === "codex")
+    return (
+      top("航行手册", "V4.0  /  ARCHIVE") +
+      `<div class="book"><h2>星海远征 · 更新公告</h2><p>通过第五关后，从主菜单启航。每站选择一条发光航线，装甲、护盾和技能跨站保留。精英战首张卡至少传说品质，胜利额外提升火力，罗盘和事件可开启第四站隐藏航道。点击节点之间的空白处拖动星图。首通获得额外 30 碎片。圣龙可免费试飞，满能量点击永恒纪元。</p><h3>技能进化 · 重复选择升阶，持有另一项可进化技能后可选终极形态。两项配对满阶自动融合</h3>
+${Object.entries(paths)
+  .map(([i, p]) => mods[+i][0] + " → " + p.join(" → "))
+  .join(
+    "<br>",
+  )}<p>${myth.map(([a, b, n]) => paths[a][1] + " + " + paths[b][1] + " → " + n).join("<br>")}</p>
+<div class="catalog">${mods.map(([n, d]) => "<div>" + n + "<small>" + d + "</small></div>").join("")}</div><h3>远征遗物</h3><div class="catalog">${relics.map(([n, d], i) => `<div class="rank${grades[i]}">${symbols[i]} ${n} · ${["普通", "史诗", "传说", "神话"][grades[i]]}<small>${d}</small></div>`).join("")}</div></div>`
+    );
+  const r = data.run;
+  if (!r)
+    return (
+      top("星海远征", "ODYSSEY / 01") +
+      dialog(
+        "穿越三个星域",
+        `<p>18 站 · 当前战机 ${ships[data.ship].name} · 自动保存</p><p>星币仅本次使用，撤离保留一半暂存金币。<br>通关获得圣龙碎片 15–25，隐藏首领另得 10–15。</p><p>通关 ${data.clears} 次　最高击杀 ${data.record}　圣龙 ${data.dragon}/200</p>`,
+        btn("home", "返回") + btn("begin", "启航", "primary"),
+      )
+    );
+  const sector = Math.floor(r.step / 6),
+    k = r.kind;
+  if (k >= 0)
+    return dialog(
+      k === 3 ? events[r.event][0] : nodes[k],
+      `<p>星币 ${r.cash}　装甲 ${Math.ceil(r.hp)} / ${Math.ceil(r.max)}</p>`,
+      [0, 1, 6, 7].includes(k)
+        ? btn("fight", "继续战斗", "primary")
+        : (k === 3 ? events[r.event].slice(1) : choices[k])
+            .map((v, i) => btn("buy" + i, v))
+            .join(""),
+    );
+  return (
+    top(sectors[sector], "ODYSSEY　 /　0" + (sector + 1)) +
+    `<div class="chart" style="background-image:linear-gradient(#020a1988,#03091be0),var(--bg${[0, 4, 3][sector]})">
+<div class="chartHead">${ships[r.id].name}　装甲 ${Math.ceil(r.hp)}　盾 ${Math.ceil(r.shield)}　星币 ${r.cash}　暂存 ${r.bank}　 ·　${r.step}/18</div>
+<div class="route">${r.route
+      .slice(sector * 6, sector * 6 + 6)
+      .map(
+        (row, j) =>
+          `<section class="${j === r.step % 6 ? "live" : j < r.step % 6 ? "past" : ""}">${row.map((v, i) => btn("way" + i, `<img src="${images[v === 7 ? "b" + (11 + sector) : v === 6 ? "b14" : v === 2 || v === 4 ? "station" : v === 1 ? "scout" + sector : "moon"].src}">${v === 7 ? bosses[11 + sector] : nodes[v]}`, "node n" + v, j !== r.step % 6)).join("")}</section>`,
+      )
+      .join("")}</div></div>
+<div class="nav">${btn("retreat", "撤离结算")}<div>${r.log} · ${r.bag.map((i) => symbols[i] + relics[i][0]).join(" ") || "选择发光节点"}</div>${btn("home", "保存返回")}</div>`
+  );
+}
 function home() {
   return (
     '<div class="art" style="background-image:' +
@@ -101,16 +164,26 @@ function home() {
     wing +
     "<div>星际先锋<small>VANGUARD</small></div></div>" +
     wallet() +
-    '</header><div class="menu"><h1>星穹突袭</h1><div class="sub">STELLAR RAID　3.5</div>' +
+    '</header><div class="menu"><h1>星穹突袭</h1><div class="sub">STELLAR RAID　4.0</div>' +
     btn("stages", icon("play") + "开始战斗", "primary") +
     btn("hangar", icon("hangar") + "战机机库") +
     btn(
       "raids",
-      data.clear >= 5 ? "✦　传说副本" : "副本 · 通关第五关",
+      data.clear >= 5 ? "✦　传说副本" : "传说副本 · 5关",
       "legend",
       data.clear < 5,
     ) +
-    btn("guide", icon("guide") + "作战指南") +
+    btn(
+      "exp",
+      data.clear < 5 ? "星海远征 · 5关" : data.run ? "继续远征" : "星海远征",
+      "exp",
+      data.clear < 5,
+    ) +
+    btn("codex", data.seen ? "图鉴与公告" : "✦ 新版引导 · 图鉴", "codex") +
+    btn("guide", "作战指南", "guide4") +
+    (data.seen
+      ? ""
+      : '<div class="welcome">星海远征　/　通关第五关启航　·　机库免费试飞圣龙</div>') +
     '</div><footer><div class="progress">战役进度　<em>' +
     pad(data.clear) +
     "</em> / 08<br>" +
@@ -133,7 +206,9 @@ function home() {
     (data.lv[view] >= 25 ? ultimate[view] : ships[view].name) +
     "</strong>　<em>" +
     (view >= 5
-      ? "传说 · " + data.shards[view - 5] + "/100"
+      ? view === 7
+        ? "神话 · " + data.dragon + "/200"
+        : "传说 · " + data.shards[view - 5] + "/100"
       : data.lv[view]
         ? "Lv." + pad(data.lv[view])
         : "未解锁") +
@@ -201,7 +276,7 @@ function cost(l = data.lv[view]) {
 function power(i: number, l: number) {
   const [a, h, f, v, s] = stats(i, l);
   return Math.round(
-    (a * f * [2, 1, 3, 1.15, 1.45, 3, 3][i] + h + s + v * 0.23) *
+    (a * f * [2, 1, 3, 1.15, 1.45, 3, 3, 4][i] + h + s + v * 0.23) *
       (1 + tier(l) * 0.21) *
       4,
   );
@@ -232,18 +307,22 @@ let zoom = 1,
 // 36s single core reference at max level, see balance.ts
 const readout = (i: number) =>
   "满级单体 DPS " +
-  [3348, 4256, 5648, 2780, 3370, 5383, 9624][i] +
+  [3348, 4256, 5648, 2780, 3370, 5383, 9624, 8695][i] +
   "　暴击 " +
   (i === 6 ? 17 : 5) +
   "%";
 function hangar() {
   if (view >= 5) {
     const s = ships[view],
-      n = data.shards[view - 5];
+      n = view === 7 ? data.dragon : data.shards[view - 5],
+      max = view === 7 ? 200 : 100;
     return (
-      top("传说机库", "LEGEND  /  FINAL") +
-      `<section class="fleet"><div class="dock legend shrine" style="--space:var(--bg${view === 5 ? 4 : 3})"><canvas width="650" height="303" id="display"></canvas><strong>${view === 5 ? "烈阳神化" : "终焉神化"}</strong>${btn("inspect", "全屏鉴赏", "inspect")}</div><div class="steps">${btn("raids", "碎片来源　/　" + stages[view + 4] + " · 诸神黄昏", "legend", data.clear < 5)}</div>${roster()}</section>
-<div class="panel specs legend"><small>✦ 传说　 /　最终形态　 ·　${readout(view)}</small><h2>${s.name}</h2><h3>战力 ${power(view, 30)}　·　${s.gun}</h3><div class="attributes">${["装甲", "护盾", "射速", "航速"].map((label, j) => `<div>${label}<b>${stats(view, 30)[[1, 4, 2, 3][j]]}</b></div>`).join("")}</div><p>${s.role}　 /　${s.desc}</p><p>${view === 5 ? "四枚神羽独立追猎，火焰穿透并灼烧" : "六炮优先锁定精英与首领，命中叠加伤害"}</p><h3>${s.skill}　 ·　 ${s.cd}s</h3><p>${view === 5 ? "五层连爆 · 烈焰领域 5 秒 · 首次阵亡满盾重生" : "黑洞减速 · 首领增伤 · 每 12 秒抵挡一次致命伤"}</p><div class="hr"></div>专属碎片　${n} / 100　${n === 100 ? "永久解锁" : "通关第五关后挑战副本"}<div class="track" style="margin:20px 0;width:100%"><div style="width:${n}%"></div></div><div class="split">${btn("lab", "试飞") + btn("demo", "技能演示")}${btn("equip", "装备出战", "primary", n < 100)}</div></div>`
+      top(
+        view === 7 ? "神话机库" : "传说机库",
+        view === 7 ? "MYTHIC  /  EPOCH" : "LEGEND  /  FINAL",
+      ) +
+      `<section class="fleet"><div class="dock legend shrine ${view === 7 ? "dragon" : ""}" style="--space:var(--bg${view === 5 ? 4 : 3})"><canvas width="650" height="303" id="display"></canvas><strong>${view === 7 ? "永恒纪元" : view === 5 ? "烈阳神化" : "终焉神化"}</strong>${btn("inspect", "全屏鉴赏", "inspect")}</div><div class="steps">${view === 7 ? btn("exp", "星海远征 · 首通额外 30 碎片", "dragon", data.clear < 5) : btn("raids", "碎片来源　/　" + stages[view + 4] + " · 诸神黄昏", "legend", data.clear < 5)}</div>${roster()}</section>
+<div class="panel specs legend"><small>✦ ${view === 7 ? "神话" : "传说"}　 /　最终形态　 ·　${readout(view)}</small><h2>${s.name}</h2><h3>战力 ${power(view, 30)}　·　${s.gun}</h3><div class="attributes">${["装甲", "护盾", "射速", "航速"].map((label, j) => `<div>${label}<b>${stats(view, 30)[[1, 4, 2, 3][j]]}</b></div>`).join("")}</div><p>${s.role}　 /　${s.desc}</p><p>${view === 7 ? "八枚龙鳞追猎 · 擦弹加速 · 龙息延迟撕裂" : view === 5 ? "四枚神羽独立追猎，火焰穿透并灼烧" : "六炮优先锁定精英与首领，命中叠加伤害"}</p><h3>${s.skill}　 ·　 ${s.cd}s</h3><p>${view === 7 ? "停时三秒 · 能量蓄满后释放永恒纪元 (E)" : view === 5 ? "五层连爆 · 烈焰领域 5 秒 · 首次阵亡满盾重生" : "黑洞减速 · 首领增伤 · 每 12 秒抵挡一次致命伤"}</p><div class="hr"></div>专属碎片　${n} / ${max}　${n === max ? "永久解锁" : "通关第五关后挑战副本"}<div class="track" style="margin:20px 0;width:100%"><div style="width:${(100 * n) / max}%"></div></div><div class="split">${btn("lab", "试飞") + btn("demo", "技能演示")}${btn("equip", "装备出战", "primary", n < max)}</div></div>`
     );
   }
   const i = view,
@@ -293,8 +372,9 @@ function roster() {
       .map((s, j) =>
         btn(
           "ship" + j,
-          `<img src="${images[model(j, data.lv[j])].src}">${s.name}<small>${j >= 5 ? "✦ 传说" : data.lv[j] ? "LV." + data.lv[j] : "未解锁"}</small>`,
-          (j >= 5 ? "legend " : "") + (view === j ? "on" : ""),
+          `<img src="${images[model(j, data.lv[j])].src}">${s.name}<small>${j === 7 ? "✦ 神话" : j >= 5 ? "✦ 传说" : data.lv[j] ? "LV." + data.lv[j] : "未解锁"}</small>`,
+          (j === 7 ? "dragon " : j >= 5 ? "legend " : "") +
+            (view === j ? "on" : ""),
         ),
       )
       .join("") +
@@ -348,6 +428,7 @@ function show(to: string) {
   let html = "";
   if (to === "inspect")
     html = `<div class="gallery" style="--space:var(--bg${view === 5 ? 4 : 3})"><canvas id="display" width="1600" height="900"></canvas><div class="nav">${btn("backdock", "返回机库")}<h2>${ships[view].name} · ${zoom}×</h2><div>${btn("less", "缩小")} ${btn("more", "放大")} ${btn("demo", "技能演示", "primary")}</div></div></div>`;
+  if (to === "codex" || to === "exp") html = atlas(to);
   if (to === "lab") html = lab();
   if (to === "promotion") html = promotion();
   if (to === "raids") html = raids();
@@ -418,10 +499,12 @@ function show(to: string) {
         '<button id="pause" aria-label="暂停" class="icon" data-id="pause">' +
         icon("pause") +
         '</button><button id="skill" data-id="skill"></button>';
+    if (to === "play" && g.id === 7) html += btn("epoch", "永恒纪元", "epoch");
     if (to === "pause")
       html = dialog(
         "战斗暂停",
-        "<p>" +
+        `<p>火力 ${Math.round(g.atk)} · 暴击 ${Math.round(g.crit * 100)}%　${g.run?.bag.map((i) => relics[i][0]).join(" ") || ""}</p>` +
+          "<p>" +
           stages[stage] +
           "　·　" +
           ships[g.id].name +
@@ -434,6 +517,10 @@ function show(to: string) {
             )
             .join("") +
           "</div><em>" +
+          myth
+            .filter(([a, b]) => g.m[a] >= 3 && g.m[b] >= 3)
+            .map((c) => c[2])
+            .join(" ") +
           combos
             .filter(([a, b]) => g.m[a] && g.m[b])
             .map((c) => c[2])
@@ -454,6 +541,7 @@ function show(to: string) {
         g.offers
           .map((i, j) => {
             const rank = g.rarities[j];
+            const link = myth.find(([a, b]) => a === i || b === i);
             let pair =
                 combos.find(
                   ([a, b]) => (a === i && g.m[b]) || (b === i && g.m[a]),
@@ -469,17 +557,24 @@ function show(to: string) {
                   "神话 · 额外火力 16%",
                 ][rank] +
                 '</small><svg viewBox="0 0 24 24" fill="none" stroke="#68eaff" stroke-width="1.6" stroke-linejoin="round"><path d="' +
-                powers[i] +
+                powers[i % powers.length] +
                 '"/></svg><h3>' +
-                mods[i][0] +
+                (paths[i]?.[g.m[i] - 1] || mods[i][0]) +
                 "</h3><p>" +
-                mods[i][1] +
+                (paths[i]
+                  ? mods[i][1] + " · " + paths[i].join(" → ")
+                  : mods[i][1]) +
                 "</p><small>" +
-                (pair
-                  ? g.m[other]
-                    ? "激活 " + pair[2]
-                    : "搭配 " + mods[other][0]
-                  : "当前持有 × " + g.m[i]) +
+                (link && g.m[i]
+                  ? "融合 · " +
+                    mods[link[0] === i ? link[1] : link[0]][0] +
+                    " → " +
+                    link[2]
+                  : pair
+                    ? g.m[other]
+                      ? "激活 " + pair[2]
+                      : "搭配 " + mods[other][0]
+                    : "当前持有 × " + g.m[i]) +
                 "</small>",
               "choice rank" + rank,
             );
@@ -490,7 +585,13 @@ function show(to: string) {
       html =
         (g.win ? '<div class="victory"></div>' : "") +
         dialog(
-          g.win ? "任务完成" : g.hp <= 0 ? "战机损毁" : "任务结算",
+          g.win && g.run?.step === 18
+            ? "✦ 星海凯旋 ✦"
+            : g.win
+              ? "任务完成"
+              : g.hp <= 0
+                ? "战机损毁"
+                : "任务结算",
           "<p>" +
             stages[stage] +
             "　 /　 " +
@@ -504,7 +605,7 @@ function show(to: string) {
             "　用时 " +
             Math.floor(g.time) +
             " 秒</p>" +
-            `<p>总伤害 ${Math.round(g.total)}　峰值 DPS ${Math.round(Math.max(g.peakDps, g.total - g.lastTotal))}　暴击 ${g.crits}　完美闪避 ${g.grazes}</p>` +
+            `<p>${g.run ? "本站" : ""}总伤害 ${Math.round(g.total)} · ${g.sources.map((v, i) => ["主攻", "辅助", "异能"][i] + Math.round((v * 100) / (g.total || 1)) + "%").join(" ")}<br>　峰值 DPS ${Math.round(Math.max(g.peakDps, g.total - g.lastTotal))}　暴击 ${g.crits}　完美闪避 ${g.grazes}</p>` +
             '<div class="hr"></div><div class="row" style="justify-content:center">' +
             icon("gold") +
             g.gold +
@@ -524,13 +625,15 @@ function show(to: string) {
             "</div><p>" +
             (local ? "奖励已存档" : "请在设置中手动导出存档") +
             "</p>",
-          btn("home", "返回主菜单") +
-            btn("start", "重新挑战") +
-            btn(
-              "continue",
-              stage >= 9 ? "传说副本" : g.win ? "下一关" : "战机机库",
-              "primary",
-            ),
+          g.run
+            ? btn("exp", data.run ? "继续航行" : "远征记录", "primary")
+            : btn("home", "返回主菜单") +
+                btn("start", "重新挑战") +
+                btn(
+                  "continue",
+                  stage >= 9 ? "传说副本" : g.win ? "下一关" : "战机机库",
+                  "primary",
+                ),
         );
   }
   if (to === "result" && game?.unlocked.length) sound("upgrade");
@@ -550,6 +653,23 @@ function show(to: string) {
       '">' +
       html +
       "</div>";
+  const chart = ui.querySelector<HTMLElement>(".chart");
+  if (chart) {
+    chart.scrollLeft = Math.max(0, ((data.run!.step % 6) - 2) * 245);
+    let from = 0,
+      left = 0;
+    chart.onpointerdown = (e) => {
+      if ((e.target as Element).closest("button")) return;
+      from = portrait ? e.clientY : e.clientX;
+      left = chart.scrollLeft;
+      chart.setPointerCapture(e.pointerId);
+    };
+    chart.onpointermove = (e) => {
+      if (chart.hasPointerCapture(e.pointerId))
+        chart.scrollLeft =
+          left + (from - (portrait ? e.clientY : e.clientX)) / scale;
+    };
+  }
 }
 function notify(msg: string) {
   let el = document.createElement("div");
@@ -559,6 +679,52 @@ function notify(msg: string) {
   setTimeout(() => el.remove(), 2200);
 }
 function act(k: string) {
+  if (k === "codex") {
+    data.seen = true;
+    save();
+    return show(k);
+  }
+  if (k === "exp") {
+    wake();
+    game = undefined;
+    stage = Math.min(7, data.clear);
+    return show("exp");
+  }
+  if (k === "begin" && !data.run && data.clear >= 5) {
+    data.run = voyage(data.ship, data.lv[data.ship] || 30);
+    save();
+    return show("exp");
+  }
+  if (page === "exp" && data.run) {
+    const r = data.run;
+    if (k === "retreat") {
+      collect(r, false);
+      show("exp");
+      return notify("已撤离 · 金币 +" + Math.floor(r.bank / 2));
+    }
+    if (k.startsWith("way") && r.kind < 0) {
+      r.kind = r.route[r.step][+k.slice(3)];
+      r.event = pick(events.length);
+      r.log = nodes[r.kind];
+      save();
+      if (![0, 1, 6, 7].includes(r.kind)) return show("exp");
+      k = "fight";
+    }
+    if (k === "fight") {
+      wake();
+      acc = 0;
+      stage = 12;
+      game = new Game(stage);
+      return show("play");
+    }
+    if (k.startsWith("buy")) {
+      if (!visit(r, +k.slice(3))) return notify("星币或强化不足");
+      save();
+      return show("exp");
+    }
+  }
+  if (k === "epoch" && game) return epoch(game);
+
   wake();
   sound("click");
   if (k === "full") {
@@ -571,7 +737,7 @@ function act(k: string) {
     return;
   }
   if (k === "prev" || k === "next") {
-    view = (view + (k === "prev" ? 6 : 1)) % 7;
+    view = (view + (k === "prev" ? 7 : 1)) % 8;
     show("home");
     return;
   }
@@ -590,6 +756,7 @@ function act(k: string) {
   if (k === "demo") {
     game = new Game(4, { id: view, lv: 30, dummy: 2, mods: mods.map(() => 0) });
     game.boss = game.spawn(4, 1040, 360, true);
+    if (view === 7) game.meter = 100;
     skill(game);
     return show("play");
   }
@@ -624,7 +791,13 @@ function act(k: string) {
     if (stage > 8) stage = Math.min(data.clear, 7);
   }
   if (k === "stages") {
-    if (view >= 5 ? data.shards[view - 5] < 100 : !data.lv[view]) {
+    if (
+      view === 7
+        ? data.dragon < 200
+        : view >= 5
+          ? data.shards[view - 5] < 100
+          : !data.lv[view]
+    ) {
       show("hangar");
       return notify("请先解锁战机，或选择已拥有的战机");
     }
@@ -679,6 +852,7 @@ function act(k: string) {
   if (k === "hangar" || k.startsWith("ship")) preview = 0;
   if (k === "fly") {
     game = new Game(4, { id: view, lv: preview, dummy, mods: trialMods });
+    if (view === 7) game.meter = 100;
     return show("play");
   }
   if (k === "upgrade" || k === "bulk") {
@@ -799,6 +973,7 @@ ui.oninput = (e) => {
   save();
 };
 window.onkeydown = (e) => {
+  if (e.code === "KeyE" && page === "play") act("epoch");
   if (e.repeat) return;
   keys.add(e.code);
   if (["Escape", "KeyP"].includes(e.code)) {
@@ -810,7 +985,7 @@ window.onkeydown = (e) => {
     e.preventDefault();
     act("skill");
   }
-  if (page === "pick" && ["1", "2", "3"].includes(e.key))
+  if (page === "pick" && ["1", "2", "3", "4"].includes(e.key))
     act("pick" + (+e.key - 1));
 };
 window.onkeyup = (e) => keys.delete(e.code);
@@ -822,7 +997,17 @@ window.onblur = () => {
   }
 };
 ui.onpointerdown = (e) => {
-  if (page !== "play" || (e.target as Element).closest("button")) return;
+  if (page !== "play") return;
+  const button = (e.target as Element).closest("button");
+  if (button) {
+    const k = button.dataset.id;
+    if (!e.isPrimary && (k === "skill" || k === "epoch")) {
+      e.preventDefault();
+      act(k);
+    }
+    return;
+  }
+  if (drag) return;
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   ui.setPointerCapture(e.pointerId);
 };
@@ -873,7 +1058,15 @@ function frame(t: number) {
 
   let dt = Math.min(0.1, (t - last) / 1000);
   last = t;
-  music(page === "play" ? (game?.boss || game?.warning ? 2 : 1) : 0);
+  music(
+    page === "play"
+      ? game?.bossId === 14
+        ? 3
+        : game?.boss || game?.warning
+          ? 2
+          : 1
+      : 0,
+  );
   if (game && page === "play") {
     const down = (a: string, b: string) => +(keys.has(a) || keys.has(b));
     let dx = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
@@ -895,6 +1088,8 @@ function frame(t: number) {
     render(game);
     if (game.state !== page) show(game.state);
     else {
+      const ult = ui.querySelector(".epoch");
+      if (ult) ult.textContent = "永恒纪元 · " + Math.floor(game.meter) + "%";
       let el = document.getElementById("skill")!,
         cd = game.trial ? 0 : Math.ceil(game.cd),
         txt =

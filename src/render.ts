@@ -23,13 +23,17 @@ const cyan = "#62e9ff",
   white = "#f1faff";
 const raster: Record<string, HTMLCanvasElement> = {};
 function texture(k: string) {
-  if (!assets[k].startsWith("data:image/svg")) return images[k];
+  if (k !== "b11" && k !== "b12" && !assets[k].startsWith("data:image/svg"))
+    return images[k];
   if (!raster[k]) {
     const im = images[k],
       cache = document.createElement("canvas");
     cache.width = im.width;
     cache.height = im.height;
     cache.getContext("2d")!.drawImage(im, 0, 0);
+    const ctx = cache.getContext("2d")!;
+    if (k === "b11") ctx.clearRect(580, 360, 47, 147);
+    if (k === "b12") ctx.clearRect(0, 0, 30, 90);
     raster[k] = cache;
   }
   return raster[k];
@@ -120,6 +124,40 @@ for (const [r, color] of [
   gradient.addColorStop(r, color);
 brush.fillStyle = gradient;
 brush.fillRect(0, 0, 32, 32);
+function clock(
+  a: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  t: number,
+) {
+  a.save();
+  a.translate(x, y);
+  a.scale(r, r);
+  a.strokeStyle = "#ffdf86";
+  a.lineWidth = 0.008;
+  for (let k = 0; k < 3; k++) {
+    a.beginPath();
+    a.arc(
+      0,
+      0,
+      1 - 0.11 * k,
+      t * (k === 1 ? -1 : 1),
+      t * (k === 1 ? -1 : 1) + 5.8,
+    );
+    a.stroke();
+  }
+  a.rotate(t);
+  a.fillStyle = "#ffe8a5";
+  for (let j = 0; j < 60; j++) {
+    a.rotate(Math.PI / 30);
+    a.fillRect(-0.008, -0.98, 0.016, j % 5 ? 0.05 : 0.16);
+  }
+  a.fillRect(-0.018, -0.78, 0.036, 0.95);
+  a.rotate(t * 3);
+  a.fillRect(-0.018, -0.56, 0.036, 0.65);
+  a.restore();
+}
 export function render(g: Game) {
   // Use a smaller backing buffer for saturated waves. HUD coordinates remain in world units.
   const pressure = g.foes.items.length + g.bullets.items.length;
@@ -139,7 +177,30 @@ export function render(g: Game) {
   if (g.shake && data.shake)
     c.translate((rnd(1) - 0.5) * g.shake, (rnd(1) - 0.5) * g.shake);
   pic("bg" + (z % 5), 640 + Math.cos(t * 0.08) * 124, 360, 1650, 756);
-  if (z >= 5) {
+  if (g.run) {
+    const collapse = g.bossId === 14 && boss?.phase === 4;
+    c.save();
+    c.translate(848 + 125 * Math.sin(t * 0.04), 300);
+    c.rotate(t * (collapse ? 0.9 : 0.058));
+    glow(0, 0, 390, collapse ? "#bc27ff" : cyan);
+    pic("moon", 0, 0, collapse ? 270 + 90 * Math.sin(t * 3) : 490);
+    c.restore();
+    c.save();
+    c.translate(848 + 125 * Math.sin(t * 0.04), 300);
+    c.rotate(Math.sin(t * 0.09) * 0.3 - 0.3);
+    for (let j = 0; j < 4; j++) {
+      c.beginPath();
+      c.ellipse(0, 0, 340 + j * 8, 72 + j * 2, 0, 0, Math.PI);
+      c.strokeStyle = "#9ceaff55";
+      c.lineWidth = 1 + j * 0.7;
+      c.stroke();
+    }
+    c.restore();
+    pic("station", 1550 - ((t * 36) % 1900), 490, 375);
+    if (collapse)
+      for (let j = 0; j < 14; j++)
+        line(j * 108, 0, 600 + 200 * Math.cos(t + j), 360, 2, "#df8cff66");
+  } else if (z >= 5) {
     const offset = 110 * Math.sin(t * 0.07);
     c.save();
     c.translate(960 + offset, 280);
@@ -217,12 +278,60 @@ export function render(g: Game) {
     } else {
       circ(X, Y, r, color + "44");
       circ(X, Y, r, color, 3);
-      circ(X, Y, r * (u > 0 ? 1 - u : -u % 1), color, 2);
+      circ(
+        X,
+        Y,
+        r * (u > 0 ? Math.max(0, 1 - u / (k === "blast" ? 1.65 : 1)) : -u % 1),
+        color,
+        2,
+      );
     }
     c.globalAlpha = 1;
   }
   if (g.charge > 0) circ(x, y, g.charge * 310, col, 4);
-  if (id >= 5 && g.active > 0) {
+  if (g.stopped || g.epoch > 0) {
+    c.save();
+    c.globalCompositeOperation = "saturation";
+    rect(0, 0, 1280, 720, "#777");
+    c.restore();
+    c.globalAlpha = 0.67;
+    clock(c, 690, 360, g.epoch > 0 ? 308 : 210, t);
+    if (g.epoch > 0) {
+      pic("spirit", 1480 - g.epoch * 720, 360, 840);
+      label("永 恒 纪 元", 640, 155, 39, gold, "center");
+    }
+    c.globalAlpha = 1;
+  }
+  for (const w of g.wreck) {
+    c.save();
+    c.translate(
+      w.x - w.t * 250,
+      w.y + (w.j % 2 ? 1 : -1) * w.t * 170 + w.t * w.t * 220,
+    );
+    c.rotate(w.t * 9);
+    c.globalAlpha = 1 - w.t;
+    pic(w.j < 2 ? "scout" + (z % 6) : "station", 0, 0, 52);
+    c.restore();
+  }
+  if (g.m[5] >= 2)
+    circ(
+      x,
+      y,
+      (g.m[5] === 3 ? 84 : 52) + Math.cos(t * 5) * 3,
+      g.m[17] === 3 ? "#b688ffa8" : "#89ffefa8",
+      2,
+    );
+  if (g.id === 7 && g.epoch > 0 && g.epoch < 0.46) {
+    const radius = (0.46 - g.epoch) * 2800;
+    circ(640, 360, radius, gold, 6);
+    circ(640, 360, radius * 0.94, cyan, 10);
+  }
+  if (g.ice > 0) rect(0, 0, 1280, 720, "#74faff22");
+  if (g.m[7] >= 3) pic("station", 120, 122, 160);
+  for (const f of g.rifts.slice(-12))
+    if (f.uid === f.e.uid)
+      line(f.e.x - 44, f.e.y + 23, f.e.x + 14, f.e.y - 27, 2, cyan);
+  if (id >= 5 && id < 7 && g.active > 0) {
     c.globalAlpha = 0.46;
     if (id === 5) {
       const X = Math.min(1350, (6.5 - g.active) * 960);
@@ -293,7 +402,7 @@ export function render(g: Game) {
     if (e.id !== 11 && !e.boss)
       glow(e.x + e.r, e.y, e.r * 0.87, "#fa603a", e.r * 0.23);
     let key = e.boss
-        ? "b" + z
+        ? "b" + g.bossId
         : z >= 5 && (e.id === 0 || e.elite || e.id === 3)
           ? "scout" + (z - 5)
           : z === 9 && e.id === 4
@@ -305,14 +414,59 @@ export function render(g: Game) {
       if (e.traits.includes("护盾") && e.t % 5 < 1.4)
         circ(e.x, e.y, 63, cyan, 3);
     }
-    if (e.boss && e.phase > 1) {
+    if (e.boss && g.run) {
+      const phase = e.phase;
+      if (g.bossId === 13 || g.bossId === 14)
+        clock(c, e.x, e.y, 118 + phase * 12, t * phase);
+      if (g.bossId === 12)
+        for (const j of [-1, 1])
+          if (g.modules[j < 0 ? 0 : 1] > 0) {
+            c.save();
+            c.translate(e.x - 92 + Math.sin(t * 4) * 14, e.y + j * 100);
+            c.rotate(j * 0.24);
+            glow(-24, 0, 64, gold, 10);
+            line(0, 0, -86, 0, 8, gold);
+            line(0, 0, -84, 0, 3, white);
+            pic("pod7", 0, 0, 42);
+            c.restore();
+          }
+      if (phase > 1) {
+        c.save();
+        c.globalAlpha = 0.44;
+        for (let j = 0; j < phase; j++)
+          pic(
+            "pod7",
+            e.x + Math.cos(t + (j * 6.28) / phase) * 136,
+            e.y + Math.sin(t + (j * 6.28) / phase) * 136,
+            48,
+          );
+        c.restore();
+      }
+    } else if (e.boss && e.phase > 1) {
       for (let j = 0; j < e.phase * 2; j++) {
         let a = t + (j * Math.PI) / e.phase;
         pic(key, e.x + 128 * Math.cos(a), e.y + 128 * Math.sin(a), 44);
       }
     }
     pic(key, e.x, e.y, w);
-    if (e.boss && g.shielded) circ(e.x, e.y, 145, cyan, 6);
+    if (e.boss) {
+      for (const [j, off] of [-85, 85, -47, 47, 0].entries())
+        if (g.modules[j] > 0) {
+          const px = e.x - (j === 4 ? 4 : 65),
+            py = e.y + off;
+          if (j !== 4) pic(j < 2 ? "scout" + (z % 6) : "station", px, py, 52);
+          else circ(px, py, 16, gold, 2);
+          bar(
+            px - 22,
+            py + 17,
+            44,
+            g.modules[j] / g.partMax,
+            j === 4 ? gold : cyan,
+            3,
+          );
+        }
+    }
+    if (e.boss && g.modules[3] > 0 && g.shielded) circ(e.x, e.y, 145, cyan, 6);
     if (e.burn > 0) glow(e.x, e.y, e.r * 0.65, "#ff6723");
     if (e.hit > 0) {
       c.globalCompositeOperation = "lighter";
@@ -338,7 +492,7 @@ export function render(g: Game) {
   }
   if (g.finale > 0 && boss) {
     const k = 1.28 - g.finale,
-      im = images["b" + z];
+      im = images["b" + g.bossId];
     for (let i = 0; i < 4; i++) {
       c.save();
       c.translate(
@@ -425,7 +579,14 @@ export function render(g: Game) {
   }
   for (let l of g.lines) {
     c.globalAlpha = clamp(l.t * 10, 0, 1);
-    if (l.kind === 2) {
+    if (l.kind === 3) {
+      glow(l.x2, l.y2, 85, cyan);
+      line(l.x, l.y, l.x2 + 68, l.y2 + 42, 9, gold);
+      line(l.x, l.y, l.x2 + 68, l.y2 + 42, 3, white);
+    } else if (l.kind === 4) {
+      line(l.x, l.y, l.x2, l.y2, 16, "#ff9d5566");
+      pic("s15", l.x2, l.y2, 72);
+    } else if (l.kind === 2) {
       if (data.quality >= 2)
         for (let k = 1; k < 11; k++) {
           const dx = (l.x2 - l.x) / 11;
@@ -550,8 +711,12 @@ export function render(g: Game) {
   }
   if (boss)
     label(
-      bosses[z] +
-        (z === 10 && boss.t > 38 ? " · 狂暴" : g.shielded ? " · 护盾" : ""),
+      bosses[g.bossId] +
+        (z === 10 && boss.t > 38
+          ? " · 狂暴"
+          : g.modules[3] > 0 && g.shielded
+            ? " · 护盾"
+            : ""),
       640,
       80,
       16,
@@ -567,7 +732,7 @@ export function render(g: Game) {
   label("C  " + g.gold, 300, 706, 17, gold);
   let xx = 405;
   g.m.forEach((n, i) => {
-    if (n && ![6, 8, 9].includes(i)) {
+    if (xx < 1200 && n && ![6, 8, 9].includes(i)) {
       label(mods[i][2] + (n > 1 ? "·" + n : ""), xx, 705, 13, cyan);
       xx += 54;
     }
@@ -576,7 +741,7 @@ export function render(g: Game) {
     rect(0, 285, 1280, 135, "#320814de");
     label("W A R N I N G   /   敌舰接近", 640, 335, 25, "#ff615f", "center");
     label(
-      bosses[z],
+      bosses[g.bossId],
       640,
       390,
       40 + 10 * Math.max(0, g.delay - 1.3),
@@ -597,7 +762,15 @@ export function render(g: Game) {
     16,
     cyan,
   );
-  if (g.toast > 0) label(g.msg, 640, 133, 21, gold, "center");
+  if (g.toast > 0)
+    label(
+      g.msg,
+      640,
+      133,
+      g.msg.includes("融合") ? 26 + 8 * Math.sin(g.toast * 5) : 21,
+      gold,
+      "center",
+    );
   if (id === 4) {
     bar(
       25,
@@ -692,7 +865,8 @@ function hull(
       a.lineTo(-32, 13 * j + 1.6);
       a.fill();
     }
-    if (!phoenix) {
+    if (i === 7) clock(a, 0, 0, 48, t);
+    if (i === 6) {
       for (let j = 0; j < 3; j++) {
         const ang = t * (j % 2 ? -1 : 1) * (j + 1);
         a.strokeStyle = j === 1 ? "#f9dbff" : "#ae67ff";
@@ -774,11 +948,11 @@ function hull(
     flare(core, 0, 6 + 2 * Math.sin(t * 4), 12);
     a.restore();
     if (hero)
-      for (let j = 0; j < (phoenix ? 4 : 6); j++) {
+      for (let j = 0; j < (phoenix ? 4 : i === 7 ? 8 : 6); j++) {
         a.save();
         const side = j % 2 ? 1 : -1;
         a.translate(
-          -32 + Math.floor(j / 2) * (phoenix ? 49 : 29),
+          -32 + Math.floor(j / 2) * (phoenix ? 49 : i === 7 ? 21 : 29),
           side * (49 + 4 * Math.cos(2 * t + j)),
         );
         a.rotate(side * 0.09 * Math.sin(t * 2 + j));
@@ -979,13 +1153,28 @@ function fighter(g: Game) {
   c.globalAlpha = g.inv > 0 && !g.trial ? 0.75 : 1;
   c.save();
   c.translate(x - Math.max(0, g.recoil) * 57, y);
+  c.rotate(0.16 * g.bank);
+  c.transform(
+    1,
+    0.04 * g.bank,
+    0.16 * g.bank,
+    1 - 0.19 * Math.abs(g.bank),
+    0,
+    0,
+  );
   hull(
     c,
     id,
     g.lv,
     t,
     id >= 5 ? 122 : 80 + q * 3,
-    id >= 5 && g.active > 0 ? 1 : g.awaken > 0 ? 1 : fast ? 0.22 : 0,
+    id >= 5 && (g.active > 0 || g.epoch > 0)
+      ? 1
+      : g.awaken > 0
+        ? 1
+        : fast
+          ? 0.22
+          : 0,
   );
   c.restore();
   c.globalAlpha = 1;
@@ -1079,7 +1268,7 @@ function bulletTexture(g: Game, type: number, sub: boolean) {
     (Math.floor(g.time * 16) % 8) +
     8 *
       (+sub +
-        2 * (+(type === 5) + 2 * (g.tier + 6 * (g.id + 7 * data.quality))));
+        2 * (+(type === 5) + 2 * (g.tier + 6 * (g.id + 8 * data.quality))));
   let frame = frames.get(index);
   if (!frame) {
     const old = c,

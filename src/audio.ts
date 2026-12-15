@@ -126,7 +126,9 @@ export function music(mode: number) {
   if (next < t) next = t;
   while (next < t + 0.1) {
     let i = step % 16,
-      r = [55, 41.203, 49, 36.708][(step >> 4) % 4],
+      r = (mode === 3 ? [32.7, 38.89, 46.25, 30.87] : [55, 41.203, 49, 36.708])[
+        (step >> 4) % 4
+      ],
       n =
         r *
         4 *
@@ -143,6 +145,6 @@ export function music(mode: number) {
       if (i % 8 === 4) tone(0, 0, 0.21, 0.46, "noise", true, next);
     }
     step++;
-    next += 15 / [86, 122, 148][mode];
+    next += 15 / [86, 122, 148, 103][mode];
   }
 }

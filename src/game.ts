@@ -4,7 +4,48 @@ import { move, waves } from "./waves";
 import { weapons } from "./weapons";
 import { sound } from "./audio";
 import { Pool, Enemy, Bullet, rnd, clamp, dist, Pt } from "./pool";
+import { collect, Run } from "./voyage";
+import { paths, myth } from "./data";
 export class Game {
+  run?: Run;
+  rescue = false;
+  meter = 0;
+  epoch = 0;
+  beat = 0;
+  cycle = 0;
+  ice = 0;
+  echo = 0;
+  boost = 0;
+  bank = 0;
+  lastY = 360;
+  cursor = 0;
+  history: { x: number; y: number; hp: number; shield: number }[] = [];
+  rifts: { e: Enemy; uid: number; t: number; d: number }[] = [];
+  sources = [0, 0, 0];
+  wreck: { x: number; y: number; j: number; t: number }[] = [];
+  modules = [0, 0, 0, 0, 0];
+  partMax = 1;
+  has(i: number) {
+    return !!this.run?.bag.includes(i);
+  }
+  get bossId() {
+    return this.run
+      ? 11 + (this.run.kind === 6 ? 3 : Math.floor(this.run.step / 6))
+      : this.zone;
+  }
+  get stopped() {
+    return this.id === 7 && this.active > 0;
+  }
+  get endNode() {
+    return this.run && this.run.kind < 2;
+  }
+  get options() {
+    return this.has(5) ? 4 : 3;
+  }
+  get ratio() {
+    return this.bossId === 14 ? 0.25 : 0.34;
+  }
+
   enemies = new Pool<Enemy>();
   bullets = new Pool<Bullet>();
   foes = new Pool<
@@ -34,10 +75,14 @@ export class Game {
   refresh = 2;
   bonus = 0;
   get crit() {
-    return (this.id === 6 ? 0.17 : 0.05) + this.m[11] * 0.12;
+    return (
+      (this.id === 6 ? 0.17 : 0.05) +
+      this.m[11] * 0.12 +
+      (this.has(11) ? 0.1 : 0)
+    );
   }
   pods = Array.from(
-    { length: this.id === 5 ? 4 : this.id === 6 ? 6 : 0 },
+    { length: this.id === 5 ? 4 : this.id === 6 ? 6 : this.id === 7 ? 8 : 0 },
     () => ({ x: 0, y: 0, angle: 0 }),
   );
 
@@ -60,6 +105,7 @@ export class Game {
     );
   }
   get waves() {
+    if (this.run) return this.endNode ? 36 + Math.floor(this.run.step / 3) : 8;
     return this.stage >= 9 ? 6 : 12 + this.zone * 3;
   }
 
@@ -129,11 +175,18 @@ export class Game {
     stage: number,
     trial?: { id: number; lv: number; dummy: number; mods: number[] },
   ) {
+    if (stage === 12 && data.run) {
+      this.run = data.run;
+      const r = this.run;
+      trial = { id: r.id, lv: r.lv, mods: r.m, dummy: 0 };
+    }
     if (trial) {
       this.trial = true;
       this.id = trial.id;
       this.pods = Array.from(
-        { length: this.id === 5 ? 4 : this.id === 6 ? 6 : 0 },
+        {
+          length: this.id === 5 ? 4 : this.id === 6 ? 6 : this.id === 7 ? 8 : 0,
+        },
         () => ({ x: 0, y: 0, angle: 0 }),
       );
       this.lv = this.id >= 5 ? 30 : trial.lv;
@@ -144,24 +197,42 @@ export class Game {
       this.rate = this.base[2];
       this.speed = this.base[3];
       this.inv = Infinity;
-      this.m = trial.mods.slice();
+      this.m = mods.map((_, i) => trial.mods[i] || 0);
       this.delay = 0;
     }
     this.stage = stage;
     this.zone =
       stage === 8 ? 0 : stage >= 9 ? (stage === 11 ? 8 : stage - 1) : stage;
+    if (this.run) {
+      const r = this.run;
+      this.trial = false;
+      this.inv = 1;
+      this.zone = [5, 6, 7, 9][this.bossId - 11];
+      this.base[1] = r.max;
+      this.hp = r.hp;
+      this.shield = Math.min(this.cap, r.shield);
+      this.bonus = r.bonus;
+      this.reborn = r.rewound;
+      this.rescue = r.spent;
+      this.refresh += +this.has(15);
+      this.speed *= this.has(10) ? 1.15 : 1;
+    }
   }
   get atk() {
     return (
       (this.focus > 0 ? 1.32 : 1) *
-      (1 + this.bonus) *
+      (1 +
+        this.bonus +
+        (this.has(9) ? 0.55 : 0) +
+        (this.has(3) ? 1 - this.hp / this.base[1] : 0) +
+        this.m[34] * Math.min(1, this.combo / 50) * 0.12) *
       (this.awaken > 0 ? 1.45 : 1) *
       this.base[0] *
       (1 + this.m[0] * 0.22)
     );
   }
   get cap() {
-    return this.base[4] + 32 * this.m[5];
+    return this.base[4] + 32 * this.m[5] + (this.has(14) ? 100 : 0);
   }
   get need() {
     return 6 + this.level * 3;
@@ -189,6 +260,12 @@ export class Game {
       ? (3700 + this.zone * 3400) * (1 + this.round * 0.58)
       : [36, 62, 30, 138, 57, 68, 122, 73, 570, 640, 505, 90][id] * this.scale;
     hp *= 1 + Math.max(0, this.lv - 6) ** 1.42 * (boss ? 0.053 : 0.026);
+    if (this.run)
+      hp *= 1 + this.run.step * 0.075 + (this.run.kind === 1 ? 0.4 : 0);
+    if (boss) {
+      this.partMax = hp * 0.075;
+      this.modules.fill(this.partMax);
+    }
     if (this.trial) hp *= this.dummy === 2 ? 4 : 2;
     const traits: string[] = [];
     if (elite) {
@@ -261,10 +338,34 @@ export class Game {
       });
     }
   }
-  damage(e: Enemy, d: number, y: number) {
+  damage(e: Enemy, d: number, y: number, source = 0) {
     if (e.dead || e.x > 1340) return;
     if (e.boss && (e.transition > 0 || e.x > 1110)) return;
-    if (e.boss && this.shielded) d *= 0.2;
+    if (e.boss) {
+      d *= 1 + this.m[18] * 0.12 + (this.has(19) ? 0.25 : 0);
+      const part = [-85, 85, -47, 47, 0].findIndex(
+        (v) => Math.abs(e.y + v - y) < 18,
+      );
+      if (part >= 0 && this.modules[part] > 0) {
+        this.modules[part] -= d;
+        if (this.modules[part] <= 0) {
+          this.wreck.push({ x: e.x - 60, y, j: part, t: 0 });
+          this.blasts.push({ x: e.x - 60, y, t: 0.44, size: 105 });
+          this.burst(e.x - 60, y, "#ffc675", 36);
+          sound("break");
+          this.slow = Math.max(this.slow, 0.25);
+          this.note(
+            ["上翼", "下翼", "炮台", "护盾发生器", "反应炉"][part] + "瓦解",
+          );
+        }
+      }
+      if (this.modules[3] <= 0) d *= 1.16;
+      if (this.modules[4] <= 0) e.weak = 2;
+    }
+    if (e.hp < e.max * 0.25) d *= 1 + 0.2 * this.m[24];
+    if (e.x - this.x > 600) d *= 1 + 0.1 * this.m[28];
+    if (this.id === 7) this.meter = Math.min(100, this.meter + 0.23);
+    if (e.boss && this.modules[3] > 0 && this.shielded) d *= 0.2;
     if (e.boss) d *= e.weak > 0 && Math.abs(y - e.y) < 39 ? 2.2 : 0.72;
     if (e.elite && e.traits.includes("护盾") && e.t % 5 < 1.4) d *= 0.32;
     let crit = rnd(1) < this.crit;
@@ -281,7 +382,7 @@ export class Game {
     const before = e.hp;
     this.hits++;
     if (crit) this.crits++;
-    e.hp -= d * (crit ? 1.8 + 0.3 * this.m[11] : 1);
+    e.hp -= d * (crit ? (this.stopped ? 2.45 : 1.8) + 0.3 * this.m[11] : 1);
     if (crit && data.numbers && data.effects && this.numbers.length < 10) {
       this.numbers.push({
         x: e.x,
@@ -293,8 +394,12 @@ export class Game {
     }
     e.hit = 0.065;
     this.burst(e.x - e.r * 0.75, y, crit ? "#ffcc63" : "#b5faff", 3);
-    if (e.boss && e.phase < 3 && e.hp <= e.max * (1 - e.phase * 0.34)) {
-      e.hp = e.max * (1 - e.phase * 0.34);
+    if (
+      e.boss &&
+      e.phase < (this.bossId === 14 ? 4 : 3) &&
+      e.hp <= e.max * (1 - e.phase * this.ratio)
+    ) {
+      e.hp = e.max * (1 - e.phase * this.ratio);
       e.phase++;
       e.transition = 1.65;
       e.fire = 1.25;
@@ -305,6 +410,7 @@ export class Game {
       this.note("装甲重组 · 阶段 0" + e.phase);
       sound("boom");
     }
+    this.sources[source] += before - Math.max(0, e.hp);
     this.total += before - Math.max(0, e.hp);
     if (e.hp > 0) return;
     if (e.boss && this.zone === 8 && !this.revived) {
@@ -328,6 +434,15 @@ export class Game {
     this.blasts.push({ x: e.x, y: e.y, t: 0.44, size: e.r * 1.9 });
     e.dead = true;
     this.kills++;
+    this.gold += this.m[29] * 3;
+    this.cd = Math.max(0, this.cd - this.m[33] * 0.05);
+    if (e.elite) this.xp += this.m[30];
+    if (this.m[13] >= 2 && !e.boss) {
+      this.blasts.push({ x: e.x, y: e.y, t: 0.44, size: 155 });
+      for (const o of this.enemies.items)
+        if (!o.dead && dist(o, e) < (this.m[13] === 3 ? 205 : 115))
+          this.damage(o, this.atk * 1.2, o.y, 2);
+    }
     this.combo++;
     if ([30, 50, 100, 200].includes(this.combo)) {
       this.note(
@@ -375,6 +490,29 @@ export class Game {
   }
   hurt(n: number) {
     if (this.inv > 0) return;
+    n *=
+      (this.has(2) ? 1.15 : 1) *
+      (this.has(17) ? 0.84 : 1) *
+      (1 - 0.06 * this.m[20]);
+    if (n >= this.hp + this.shield) {
+      if (this.id === 7 && !this.reborn) {
+        this.reborn = true;
+        const h = this.history[this.cursor] || this.history[0];
+        if (h) Object.assign(this, h);
+        else this.hp = this.base[1];
+        this.inv = 2;
+        for (const b of this.foes.items) if (dist(this, b) < 350) b.dead = true;
+        this.note("逆转未来");
+        return;
+      }
+      if (this.has(0) && !this.rescue && !(this.id === 5 && !this.reborn)) {
+        this.rescue = true;
+        this.hp = this.base[1];
+        this.inv = 3;
+        this.note("凤凰之心");
+        return;
+      }
+    }
     if (this.id === 6 && this.barrier <= 0 && n >= this.hp + this.shield) {
       this.barrier = 12;
       this.inv = 1.4;
@@ -385,7 +523,7 @@ export class Game {
     const old = this.shield;
     this.shield = Math.max(0, old - n);
     this.hp = Math.max(0, this.hp - Math.max(0, n - old));
-    this.inv = 1.05;
+    this.inv = 1.05 + 0.14 * this.m[32];
     if (!this.hp && this.id === 5 && !this.reborn) {
       this.reborn = true;
       this.hp = this.base[1];
@@ -423,12 +561,17 @@ export class Game {
       this.gold += 35;
       return;
     }
-    if ([0, 1, 2, 3, 4, 5, 7, 11, 12, 13, 14].includes(i) && this.m[i] >= 3) {
+    if (![6, 8, 9].includes(i) && this.m[i] >= 3) {
       this.gold += 35;
       this.note("强化已满 · 金币 +35");
       return;
     }
     this.m[i]++;
+    if (i === 6 && this.has(8))
+      this.shield = Math.min(
+        this.cap,
+        this.shield + Math.max(0, this.hp - this.base[1] * 0.55),
+      );
     if (i === 5) {
       this.shield = this.cap;
       this.repair = 0.55;
@@ -444,12 +587,25 @@ export class Game {
     const c = combos.find(
       ([a, b]) => (i === a || i === b) && this.m[a] && this.m[b],
     );
+    const fusion = myth.find(
+      ([a, b]) => (i === a || i === b) && this.m[a] >= 3 && this.m[b] >= 3,
+    );
+    if (fusion || (paths[i] && this.m[i] > 1)) {
+      sound("upgrade");
+      this.burst(this.x, this.y, "#ffdb64", 76);
+      return this.note(
+        fusion
+          ? "神话融合 · " + fusion[2]
+          : "进化 · " + paths[i][this.m[i] - 2],
+      );
+    }
     this.note(c ? "联动激活 · " + c[2] : mods[i][0]);
   }
   finish(win: boolean) {
     if (this.trial || this.state === "result") return;
     this.win = win;
     this.state = "result";
+    if (this.run) return collect(this.run, win, this);
     if (win && this.stage >= 9) {
       const i = this.stage - 9,
         first = !data.wins[i]++;
@@ -521,7 +677,24 @@ export class Game {
       return;
     }
     this.time += dt;
+    this.wreck = this.wreck.filter((w) => (w.t += dt) < 1);
     this.numbers = this.numbers.filter((p) => (p.t -= dt) > 0);
+    this.bank +=
+      (clamp((this.y - this.lastY) * 0.15, -1, 1) - this.bank) * 0.12;
+    this.lastY = this.y;
+    if (this.id === 7) {
+      const h = (this.history[this.cursor] ??= {
+        x: 0,
+        y: 0,
+        hp: 0,
+        shield: 0,
+      });
+      h.x = this.x;
+      h.y = this.y;
+      h.hp = this.hp;
+      h.shield = this.shield;
+      this.cursor = (this.cursor + 1) % 360;
+    }
     this.charge -= dt;
     this.cold -= dt;
     this.recoil -= dt;
@@ -530,7 +703,7 @@ export class Game {
     this.impacts = this.impacts.filter((p) => (p.t -= dt) > 0);
     this.wells = this.wells.filter((p) => {
       for (let e of this.enemies.items)
-        if (!e.elite && !e.boss && dist(e, p) < 145) {
+        if (!this.stopped && !e.elite && !e.boss && dist(e, p) < 145) {
           e.y0 += (p.y - e.y) * dt * 3;
           e.x += (p.x - e.x) * dt * 2;
         }
@@ -550,12 +723,22 @@ export class Game {
     this.active -= dt;
     if ((this.chain -= dt) < 0) this.combo = 0;
     this.x = clamp(
-      this.x + dx * (this.cold > 0 ? 0.48 : 1) * this.speed * dt,
+      this.x +
+        dx *
+          (this.cold > 0 ? 0.48 : 1) *
+          this.speed *
+          (1 + 0.08 * this.m[19]) *
+          dt,
       45,
       1220,
     );
     this.y = clamp(
-      this.y + dy * (this.cold > 0 ? 0.48 : 1) * this.speed * dt,
+      this.y +
+        dy *
+          (this.cold > 0 ? 0.48 : 1) *
+          this.speed *
+          (1 + 0.08 * this.m[19]) *
+          dt,
       65,
       665,
     );
@@ -577,8 +760,13 @@ export class Game {
         this.delay = [1.8, 3, 1][this.dummy];
       }
     } else if (!this.boss && (this.delay -= ed) <= 0) {
-      if (this.wave < this.waves) waves(this);
-      else if (!this.warning) {
+      if (this.wave < this.waves) {
+        waves(this);
+        if (this.run?.kind === 1 && this.wave % 4 === 0)
+          this.spawn(8 + (this.wave % 3), 1280, 260);
+      } else if (this.endNode) {
+        if (!this.enemies.items.length) return this.finish(true);
+      } else if (!this.warning) {
         this.warning = 2.25;
         this.delay = 2.25;
         sound("boss");
@@ -588,11 +776,13 @@ export class Game {
         this.warning = 0;
       }
     }
-    move(this, ed);
+    move(this, this.stopped ? dt * 0.16 : ed);
     weapons(this, dt);
     for (let b of this.foes.items) {
-      b.x += b.vx * ed;
-      b.y += b.vy * ed;
+      if (this.stopped) continue;
+      const step = ed * (this.has(18) ? 0.82 : 1);
+      b.x += b.vx * step;
+      b.y += b.vy * step;
       const gap = dist(b, this);
       if (
         !b.dead &&
@@ -604,6 +794,9 @@ export class Game {
       ) {
         b.near = true;
         this.grazes++;
+        this.boost = 2;
+        this.meter = Math.min(100, this.meter + 6);
+        this.shield = Math.min(this.cap, this.shield + this.m[26] * 3);
         if (this.grazes % 6 === 0) {
           this.focus = 4;
           this.slow = Math.max(this.slow, 2);
@@ -635,7 +828,7 @@ export class Game {
         this.gain(o.id);
         return false;
       }
-      if (this.m[10] || d < (o.id < 0 ? 215 : 135)) {
+      if (this.has(6) || this.m[10] || d < (o.id < 0 ? 215 : 135)) {
         o.x += ((this.x - o.x) / d) * 740 * dt;
         o.y += ((this.y - o.y) / d) * 740 * dt;
       } else o.x -= dt * 182;
@@ -687,22 +880,32 @@ export class Game {
   }
   roll() {
     this.offers = [];
-    this.rarities = Array.from({ length: 3 }, () => {
+    this.rarities = Array.from({ length: this.options }, () => {
       const r = rnd(100);
       return r < 55 ? 0 : r < 85 ? 1 : r < 97 ? 2 : 3;
     });
+    if (this.run?.kind === 1) this.rarities[0] = Math.max(2, this.rarities[0]);
     let options = this.m
       .map((v, i) => i)
       .filter(
         (i) =>
           ![8, 9].includes(i) &&
           this.m[i] < (i === 10 ? 1 : 3) &&
+          (!paths[i] ||
+            this.m[i] < 2 ||
+            this.m.some((v, j) => j !== i && paths[j] && v > 0)) &&
           (i !== 6 || this.hp < this.base[1]),
       );
-    while (this.offers.length < 3 && options.length)
+    const evolving = options.filter((i) => paths[i] && this.m[i]);
+    if (evolving.length && this.run) {
+      const id = evolving[Math.floor(rnd(evolving.length))];
+      this.offers.push(id);
+      options.splice(options.indexOf(id), 1);
+    }
+    while (this.offers.length < this.options && options.length)
       this.offers.push(...options.splice(Math.floor(rnd(options.length)), 1));
-    for (let i of [6, 8, 9])
-      if (this.offers.length < 3 && !this.offers.includes(i))
+    for (let i of [6, 8, 9, 0])
+      if (this.offers.length < this.options && !this.offers.includes(i))
         this.offers.push(i);
   }
 }

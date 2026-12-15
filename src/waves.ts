@@ -45,7 +45,13 @@ export function waves(g: Game) {
 }
 export function move(g: Game, dt: number) {
   for (let e of g.enemies.items) {
-    if (e.dead) continue;
+    if (
+      e.dead ||
+      (!e.boss &&
+        (g.stopped ||
+          (g.ice > 0 && (g.m[16] === 3 || e.x < 500 + 180 * g.m[16]))))
+    )
+      continue;
     if (e.id === 11 && !e.boss && g.zone === 5 && e.v === 85) {
       e.y0 += dt * 220;
       if (e.y0 > 710) e.dead = true;
@@ -74,6 +80,36 @@ export function move(g: Game, dt: number) {
       if (e.fire <= 0 && e.transition <= 0) {
         const a = Math.atan2(g.y - e.y, g.x - e.x),
           v = 170 + phase * 24;
+        if (g.run) {
+          const n = g.volley;
+          g.fan(e, t, 8 + phase * 2, Math.PI / (4 + phase), 145);
+          if (g.bossId === 11) {
+            if (n % 3 === 0)
+              g.zones.push({ x: 510, y: g.y, r: 150, t: 1, k: "pull" });
+            g.spawn(11, 1250, 90 + rnd(530));
+          }
+          if (g.bossId === 14 && phase >= 2 && n % 3 === 0)
+            g.zones.push({ x: g.x + 145, y: g.y, k: "wall", t: 1, r: 23 });
+          if (g.bossId === 14 && phase >= 3 && n % 3 === 1)
+            g.zones.push({ x: g.x, y: g.y, k: "split", t: 1, r: 67 });
+          if (g.bossId === 11 && n % 3 === 2)
+            for (let j = 0; j < 4; j++)
+              g.zones.push({ k: "rain", x: 120 + 220 * j, y: 78, r: 33, t: 1 });
+          if (g.bossId === 12 && n % 2 === 0)
+            for (const side of [-1, 1])
+              if (g.modules[side < 0 ? 0 : 1] > 0) {
+                g.lanes.push({ y: g.y + side * 95, t: 1.2 });
+                g.fan({ x: e.x - 92, y: e.y + side * 100 }, a, 2, 0.14, v);
+              }
+          if (g.bossId === 13 || g.bossId === 14) {
+            if (n % 4 === 0) g.cold = 0.85;
+            if (n % 3 === 1)
+              for (const k of ["up", "down"])
+                g.zones.push({ x: g.x, y: g.y, r: 18, k, t: 1.3 });
+            if (phase === 4 && n % 2 === 0)
+              g.zones.push({ x: g.x, y: g.y, r: 155, k: "blast", t: 1.65 });
+          }
+        }
         if (z === 0) g.fan(e, a, 4 + phase, 0.19, v);
         if (z === 1) {
           g.fan(
@@ -102,7 +138,7 @@ export function move(g: Game, dt: number) {
           g.fan(e, t, 12, 0.524, 150);
           if (g.volley % 4 === 0) g.spawn(7, 1300, 125 + rnd(460));
         }
-        if (z >= 5) {
+        if (!g.run && z >= 5) {
           const n = g.volley,
             hazard = (k: string, x: number, y: number, r: number) =>
               g.zones.push({ k, x, y, r, t: 1 });
@@ -150,13 +186,16 @@ export function move(g: Game, dt: number) {
             }
           }
         }
+        if (g.modules[2] > 0 && g.run) g.fan(e, a, 3, 0.25, v);
         if (++g.volley % 4 === 0) {
           for (let off of z === 2 || z === 4 ? [-120, 0, 120] : [0])
             g.lanes.push({ y: g.y + off, t: 1.15 });
           e.weak = 3.4;
           g.note("反应堆暴露 · 瞄准金色核心");
         }
-        e.fire = (z === 3 ? 1.54 : 1.43) - phase * 0.19;
+        e.fire =
+          (1 + g.modules.slice(0, 3).filter((v) => v <= 0).length * 0.13) *
+          ((z === 3 ? 1.54 : 1.43) - phase * 0.19);
         if ((z === 8 && g.revived) || (z === 10 && t > 38)) e.fire *= 0.61;
       }
     } else {

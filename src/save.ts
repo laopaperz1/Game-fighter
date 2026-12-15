@@ -1,4 +1,10 @@
+import { valid, type Run } from "./voyage";
 const initial = {
+  run: null as Run | null,
+  dragon: 0,
+  clears: 0,
+  record: 0,
+  seen: false,
   numbers: true,
   cinematic: true,
   particles: true,
@@ -22,6 +28,21 @@ const key = "stellar-raid.v1";
 export function parse(raw: string) {
   const v = JSON.parse(raw),
     num = (n: any, max = 1e10) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+  if (v) {
+    v.dragon ??= 0;
+    v.clears ??= 0;
+    v.record ??= 0;
+    v.seen ??= false;
+    v.run ??= null;
+    if (
+      !num(v.dragon, 200) ||
+      !num(v.clears) ||
+      !num(v.record) ||
+      typeof v.seen !== "boolean"
+    )
+      throw Error();
+    if (v.run && !valid(v.run)) v.run = null;
+  }
   if (v && Array.isArray(v.lv) && v.lv.length === 4 && num(v.ship, 3)) {
     v.lv.push(0);
     v.quality = 2;
@@ -49,11 +70,15 @@ export function parse(raw: string) {
     !v.wins.every((x: number) => num(x)) ||
     !num(v.quality, 3) ||
     ![30, 60].includes(v.fps) ||
-    !num(v.ship, 6) ||
+    !num(v.ship, 7) ||
     !Array.isArray(v.lv) ||
     v.lv.length !== 5 ||
     !v.lv.every((n: number) => num(n, 30)) ||
-    !(v.ship < 5 ? v.lv[v.ship] : v.shards[v.ship - 5] === 100) ||
+    !(v.ship === 7
+      ? v.dragon === 200
+      : v.ship < 5
+        ? v.lv[v.ship]
+        : v.shards[v.ship - 5] === 100) ||
     !v.lv[0] ||
     !num(v.clear, 8) ||
     !Array.isArray(v.best) ||
@@ -76,6 +101,7 @@ for (let k of [key, key + ".bak"])
     let v = localStorage.getItem(k);
     if (v) {
       data = parse(v);
+      if (k === key && JSON.parse(v).run && !data.run) continue;
       local = true;
       if (JSON.parse(v).best.length === 6) {
         try {

@@ -1,3 +1,4 @@
+import { epoch } from "./src/epoch";
 import { Game } from "./src/game";
 import { skill, weapons } from "./src/weapons";
 import { ships } from "./src/data";
@@ -12,6 +13,7 @@ export function benchmark(id: number, formation: boolean, lv = 30) {
       !formation,
     );
     e.hp = e.max = 1e10;
+    if (e.boss) g.modules.fill((g.partMax = e.max * 0.075));
   }
   const dt = 1 / 120;
   for (let i = 0; i < 36 * 120; i++) {
@@ -19,6 +21,7 @@ export function benchmark(id: number, formation: boolean, lv = 30) {
     g.cd -= dt;
     g.active -= dt;
     skill(g);
+    epoch(g);
     weapons(g, dt);
     g.bullets.sweep();
   }
@@ -35,6 +38,9 @@ const values = ships.map(({ name }, i) => {
 });
 const mean = values.slice(0, 5).reduce((a, b) => a + b) / 5;
 console.log("Ratio", values[5] / mean, values[6] / mean);
-for (const score of values.slice(5))
+for (const score of values.slice(5, 7))
   if (score / mean < 1.5 || score / mean > 1.8)
     throw Error("Legend balance outside target");
+console.log("Dragon", (values[7] * 2) / (values[5] + values[6]));
+const ratio = (values[7] * 2) / (values[5] + values[6]);
+if (ratio < 1.2 || ratio > 1.35) throw Error("Dragon balance outside target");
